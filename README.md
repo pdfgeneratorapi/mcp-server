@@ -1,24 +1,138 @@
-# PDF Generator API — MCP Server
+# PDF Generator API MCP Server
 
-Model Context Protocol (MCP) server for the [PDF Generator API](https://pdfgeneratorapi.com), generated from the OpenAPI v4 specification.
+The official [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for [PDF Generator API](https://pdfgeneratorapi.com). It connects Claude, ChatGPT, Cursor, VS Code and other MCP clients to your PDF Generator API account, so an AI assistant can generate PDFs from your templates, build and edit templates, manage workspaces, convert HTML and URLs to PDF, create e-invoices and run PDF tools such as watermarking, encryption and form filling.
 
-## Overview
+## Quick start
 
-This server supports **both** stdio and HTTP transports:
-- **Stdio mode** (default): For local MCP client integration (Claude Desktop, Claude Code, Cline, etc.)
-- **HTTP mode**: For production deployment, marketplaces, and multiple clients
+1. **Add the server** to your MCP client:
 
-## Quick Start
+   ```
+   https://mcp.pdfgeneratorapi.com/mcp
+   ```
 
-### Local Development (Stdio Mode)
+2. **Sign in** with your PDF Generator API account when the client opens the sign-in page, and choose the workspace and what the assistant may do.
+3. **Ask for a document**, for example *"Generate an invoice PDF for Northwind from my invoice template"* or *"Build a delivery note template with our logo and a packing list."*
 
-**Install and build**:
+The server is hosted: there is nothing to install and no API key or token to create. Each client's steps are under [Connect](#connect).
+
+Learn more on the [PDF Generator API MCP server](https://pdfgeneratorapi.com/integrations/mcp-server-pdf-generator-api) page. To build a template from a text description in the editor, see the [AI template builder](https://pdfgeneratorapi.com/ai-template-builder).
+
+## Connect
+
+### Claude (claude.ai and Claude Desktop)
+
+Open **Settings → Connectors**, choose **Add custom connector**, paste the URL and connect. Claude opens the PDF Generator API sign-in page.
+
+### Claude Code
+
+```bash
+claude mcp add --transport http pdf-generator-api https://mcp.pdfgeneratorapi.com/mcp
+```
+
+Then run `/mcp` in Claude Code and choose **Authenticate**.
+
+### ChatGPT
+
+Add a custom MCP connector with the URL. ChatGPT opens the PDF Generator API sign-in page when you connect.
+
+### Cursor
+
+In `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project):
+
+```json
+{
+  "mcpServers": {
+    "pdf-generator-api": {
+      "url": "https://mcp.pdfgeneratorapi.com/mcp"
+    }
+  }
+}
+```
+
+### VS Code
+
+Run **MCP: Add Server** from the Command Palette and choose HTTP, or add the server to `mcp.json` (**MCP: Open User Configuration** for every workspace, `.vscode/mcp.json` for one):
+
+```json
+{
+  "servers": {
+    "pdf-generator-api": {
+      "type": "http",
+      "url": "https://mcp.pdfgeneratorapi.com/mcp"
+    }
+  }
+}
+```
+
+Start the server from `mcp.json` or **MCP: List Servers** to sign in. Its tools are used from Copilot Chat in **Agent** mode, with a signed-in GitHub Copilot account.
+
+### Clients that only start local servers
+
+A client that can only run local (stdio) servers connects through the [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) bridge, which handles the sign-in:
+
+```json
+{
+  "mcpServers": {
+    "pdf-generator-api": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://mcp.pdfgeneratorapi.com/mcp"]
+    }
+  }
+}
+```
+
+How each client was tested, and what to do when one misbehaves: [client compatibility](https://github.com/pdfgeneratorapi/mcp-server/blob/v2/docs/clients.md).
+
+## Signing in and permissions
+
+When a client connects, you sign in to PDF Generator API and choose:
+
+- **The workspace** the connection works in.
+- **What it may do**, per module: templates, documents, forms and workspaces can each be None, Read only or Full; e-invoices and PDF tools are allowed or not. Full includes deleting, which the consent screen marks as permanent.
+- **How long it lasts**: 1, 7, 30 or 90 days. A connection unused for 30 days also ends.
+
+The client only finds the operations your choices allow. If it runs one outside them, it is asked to reconnect with the missing permission.
+
+You get an email the first time an application connects to a workspace. To see or end connections, open **Settings → Connected applications** in the PDF Generator API dashboard. Clients that support it also end their connection when you remove the server.
+
+## What it can do
+
+The hosted server lists five tools and reaches every operation through them, so a client loads a few kilobytes of tool definitions instead of one tool per operation:
+
+- `search_operations` finds the operations for a task, and shows each one's ID, the tool that runs it and how many tokens describing it costs.
+- `describe_operation` returns what the operations a client is about to run take, with example arguments.
+- `read_operation` runs an operation that only reads, `call_operation` one that creates or changes something, and `delete_operation` one that deletes something, so a client can ask before it changes anything, and again before it deletes.
+
+The operations:
+
+- **Templates**: list, read, create, update, copy, import from PDF, validate, manage versions, browse the template library, list the fonts templates can use and open the template editor.
+- **Template builder**: `get_builder_guide`, `list_builder_tools` and `run_builder_tool` give the assistant the granular steps the PDF Generator API editor uses to build a template (add, change, move and remove components, pages and table rows; validate). The assistant does the work with its own model, so building a template this way spends none of your workspace's AI credits.
+- **Page previews**: `preview_template` shows up to 3 pages of a template, saved or not, as images in the chat, stamped PREVIEW and without spending credits. `show_pdf_pages` does the same for any PDF, charged as a PDF to image conversion.
+- **Documents**: generate PDFs (one or in batches, synchronously or asynchronously), and list, read and delete generated documents.
+- **Forms**: list, read, create, import, update, share and delete forms, and read the form JSON schema.
+- **Conversion and PDF tools**: HTML and URL to PDF, PDF to image, watermark, encrypt, decrypt, optimize, add accessibility tags, extract and fill PDF form fields, QR codes.
+- **E-invoices**: UBL, CII, XRechnung and Factur-X.
+- **Workspaces**: list, create and delete.
+
+It also offers three prompts: `generate-pdf`, `convert-to-pdf` and `create-einvoice`.
+
+## Running the 4.x server yourself
+
+The hosted server is version 6. Its source is on the [`v2`](https://github.com/pdfgeneratorapi/mcp-server/tree/v2) branch, with its [changelog](https://github.com/pdfgeneratorapi/mcp-server/blob/v2/CHANGELOG.md).
+
+This branch holds the 4.x server, which you run yourself, against your own API base URL, and authenticate with a JWT you create from your workspace's API credentials. The hosted server does not accept such a JWT: since version 5 it connects with OAuth only ([migrating from 4.x](https://github.com/pdfgeneratorapi/mcp-server/blob/v2/docs/migrating-from-4.x.md)).
+
+It runs over stdio, for an MCP client on the same machine, or over streamable HTTP, for a deployment that several clients connect to.
+
 ```bash
 npm install
 npm run build
 ```
 
-**MCP Client Configuration Example**:
+### stdio
+
+Pass the JWT in the `BEARER_TOKEN_JWT` environment variable of your MCP client's configuration (in Claude Desktop: **Settings → Developer → Edit Config**):
+
 ```json
 {
   "mcpServers": {
@@ -34,25 +148,31 @@ npm run build
 }
 ```
 
-**Note**: Replace `/path/to/mcp-server` with your actual path and `your-jwt-token-here` with your PDF Generator API JWT token (see [JWT Token Generation](#jwt-token-generation) below).
+Replace `/path/to/mcp-server` with the path of this checkout and `your-jwt-token-here` with your JWT (see [Creating a JWT](#creating-a-jwt)).
 
-**Common config locations**:
-- **Claude Desktop**: Settings > Developer > Edit Config
-- **Claude Code (CLI)**: `~/.claude/mcp_config.json`
-- **Cline/Roo-Codeium**: `.vscode/mcp_config.json`
-- **Continue**: `~/.continue/config.json`
+### Streamable HTTP
 
-### Remote MCP Server (Streamable HTTP)
+```bash
+npm run start:http
+# MCP endpoint: http://localhost:3000/mcp
+# Health check: http://localhost:3000/health
+```
 
-If you have a deployed MCP server (e.g. `https://mcp.example.com`), you can connect to it directly from your MCP client without running anything locally.
+or with Docker:
 
-**Claude Code** (`~/.claude/mcp_config.json`):
+```bash
+docker compose -f deploy/docker-compose.yml up -d
+# MCP endpoint: http://localhost:3001/mcp
+```
+
+A client passes the JWT in the `Authorization` header of each request. For a deployment at `https://mcp.example.com/mcp`, in Claude Code's configuration:
+
 ```json
 {
   "mcpServers": {
     "pdf-generator-api": {
       "type": "streamable-http",
-      "url": "https://mcp.pdfgeneratorapi.com/mcp",
+      "url": "https://mcp.example.com/mcp",
       "headers": {
         "Authorization": "Bearer your-jwt-token-here"
       }
@@ -61,9 +181,8 @@ If you have a deployed MCP server (e.g. `https://mcp.example.com`), you can conn
 }
 ```
 
-**Claude Desktop** (`claude_desktop_config.json`):
+A client that only starts local servers, such as Claude Desktop, connects through [`mcp-remote`](https://www.npmjs.com/package/mcp-remote):
 
-Claude Desktop does not support `streamable-http` directly. Use [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) as a bridge:
 ```json
 {
   "mcpServers": {
@@ -71,7 +190,7 @@ Claude Desktop does not support `streamable-http` directly. Use [`mcp-remote`](h
       "command": "npx",
       "args": [
         "mcp-remote",
-        "https://mcp.pdfgeneratorapi.com/mcp",
+        "https://mcp.example.com/mcp",
         "--header",
         "Authorization: Bearer your-jwt-token-here"
       ]
@@ -80,50 +199,19 @@ Claude Desktop does not support `streamable-http` directly. Use [`mcp-remote`](h
 }
 ```
 
-**Note**: For remote servers, use a long-lived JWT token (e.g. `--expiresIn 30d`) to avoid mid-session expiration. See [JWT Token Generation](#jwt-token-generation) for how to create one. Restart your MCP client after updating the config.
+For a remote server, use a long-lived JWT (e.g. `--expiresIn 30d`) so it does not expire mid-session, and restart the MCP client after changing its configuration.
 
-### Production Deployment (HTTP Mode)
+### Creating a JWT
 
-**Run locally**:
-```bash
-npm install
-npm run start:http
-# Server runs on http://localhost:3000
-# MCP endpoint: http://localhost:3000/mcp
-# Health check: http://localhost:3000/health
-```
+Get your credentials from the [PDF Generator API dashboard](https://app.pdfgeneratorapi.com) under **Account Settings > API Integration**. You need three values:
 
-**Docker**:
-```bash
-docker compose -f deploy/docker-compose.yml up -d
-# MCP endpoint: http://localhost:3001/mcp
-```
+- **Workspace ID** (`iss` claim): your numeric workspace identifier
+- **Workspace Identifier** (`sub` claim): your workspace email or unique key
+- **Secret Key**: the signing key for your JWT (keep this secret)
 
-## Authentication
+See [Creating a JWT](https://docs.pdfgeneratorapi.com/v4#section/Authentication/Creating-a-JWT) in the API documentation.
 
-**Stdio Mode**: Pass the JWT token via the `BEARER_TOKEN_JWT` environment variable in your MCP client config.
-
-**HTTP Mode**: Pass the JWT token in the `Authorization` header with each request:
-```bash
-curl -X POST http://localhost:3000/mcp \
-  -H "Content-Type: application/json" \
-  -H "Accept: application/json, text/event-stream" \
-  -H "Authorization: Bearer your-jwt-token-here" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize",...}'
-```
-
-## JWT Token Generation
-
-You need a JWT token to authenticate with the PDF Generator API. Get your credentials from the [PDF Generator API dashboard](https://app.pdfgeneratorapi.com) under **Account Settings > API Integration**.
-
-You'll need three values:
-- **Workspace ID** (`iss` claim) — your numeric workspace identifier
-- **Workspace Identifier** (`sub` claim) — your workspace email or unique key
-- **Secret Key** — the signing key for your JWT (keep this secret)
-
-See: https://docs.pdfgeneratorapi.com/v4#section/Authentication/Creating-a-JWT
-
-### Node.js
+#### Node.js
 
 ```javascript
 const jwt = require('jsonwebtoken');
@@ -143,7 +231,7 @@ const token = jwt.sign(
 console.log(token);
 ```
 
-### Quick one-liner (npx)
+#### One-liner (npx)
 
 ```bash
 npx jsonwebtoken-cli -- sign \
@@ -153,9 +241,7 @@ npx jsonwebtoken-cli -- sign \
   --expiresIn 24h
 ```
 
-### Token Expiration (TTL)
-
-Choose a TTL that matches your use case:
+#### Token lifetime
 
 | Use case | Recommended TTL | Why |
 |----------|----------------|-----|
@@ -163,18 +249,16 @@ Choose a TTL that matches your use case:
 | Production (HTTP) | `1h` | Shorter-lived tokens reduce risk if leaked |
 | CI/CD or scripts | `5m` – `15m` | Minimal exposure window for automated tasks |
 
-The PDF Generator API validates the token on every request. If the token expires mid-session, subsequent API calls will return `401 Unauthorized` — generate a new token and restart the MCP client.
+The PDF Generator API validates the token on every request. If the token expires mid-session, subsequent API calls return `401 Unauthorized`: generate a new token and restart the MCP client.
 
-### Security Best Practices
+#### Security
 
 - **Never commit tokens or secret keys** to version control
 - Use **environment variables** or a secrets manager to store your `BEARER_TOKEN_JWT`
 - **Rotate secret keys** periodically in the PDF Generator API dashboard
 - For HTTP mode, use **HTTPS** in production to protect tokens in transit
 
-See: [PDF Generator API Authentication Docs](https://docs.pdfgeneratorapi.com/v4#section/Authentication/Creating-a-JWT)
-
-## Environment Variables
+### Environment variables
 
 | Variable | Mode | Default | Description |
 |----------|------|---------|-------------|
@@ -186,13 +270,15 @@ See: [PDF Generator API Authentication Docs](https://docs.pdfgeneratorapi.com/v4
 | `CORS_ORIGIN` | HTTP | `*` (all origins) | Comma-separated allowed origins |
 
 Create a `.env` file in the repo root:
+
 ```bash
 cp .env.example .env
 ```
 
-## Regenerating
+### Regenerating
 
 To regenerate after OpenAPI spec changes:
+
 ```bash
 # Place the updated spec at docs/apiv4.json, then:
 ./scripts/generate-mcp.sh
@@ -201,9 +287,9 @@ To regenerate after OpenAPI spec changes:
 ./scripts/generate-mcp.sh --input /path/to/apiv4.json
 ```
 
-**Note:** After regeneration, custom patches may need to be re-applied.
+After regeneration, custom patches may need to be re-applied.
 
-## Testing
+### Testing
 
 ```bash
 npm run build
@@ -211,11 +297,13 @@ npm test
 ```
 
 Test stdio mode manually:
+
 ```bash
-BEARER_TOKEN_JWT="your-token" echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | npm run start:stdio
+echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | BEARER_TOKEN_JWT="your-token" npm run start:stdio
 ```
 
 Test HTTP mode:
+
 ```bash
 npm run start:http
 curl http://localhost:3000/health
@@ -223,6 +311,7 @@ curl http://localhost:3000/health
 
 ## Resources
 
-- [MCP Documentation](https://modelcontextprotocol.io)
-- [PDF Generator API Documentation](https://docs.pdfgeneratorapi.com/v4)
-- [OpenAPI MCP Generator](https://github.com/anthropics/openapi-mcp-generator)
+- [PDF Generator API MCP server](https://pdfgeneratorapi.com/integrations/mcp-server-pdf-generator-api)
+- [AI template builder](https://pdfgeneratorapi.com/ai-template-builder)
+- [PDF Generator API documentation](https://docs.pdfgeneratorapi.com/v4)
+- [MCP documentation](https://modelcontextprotocol.io)
