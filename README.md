@@ -1,12 +1,21 @@
-# PDF Generator API — MCP Server
+# PDF Generator API MCP Server
 
-Model Context Protocol (MCP) server for the [PDF Generator API](https://pdfgeneratorapi.com). It lets AI assistants generate PDFs from your templates, build and edit templates, manage workspaces, convert HTML and URLs to PDF, create e-invoices and run PDF tools such as watermarking, encryption and form filling.
+The official [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for [PDF Generator API](https://pdfgeneratorapi.com). It connects Claude, ChatGPT, Cursor, VS Code and other MCP clients to your PDF Generator API account, so an AI assistant can generate PDFs from your templates, build and edit templates, manage workspaces, convert HTML and URLs to PDF, create e-invoices and run PDF tools such as watermarking, encryption and form filling.
 
-The server is hosted. Add its URL to your MCP client and sign in with your PDF Generator API account; there is nothing to install and no token to create.
+## Quick start
 
-```
-https://mcp.pdfgeneratorapi.com/mcp
-```
+1. **Add the server** to your MCP client:
+
+   ```
+   https://mcp.pdfgeneratorapi.com/mcp
+   ```
+
+2. **Sign in** with your PDF Generator API account when the client opens the sign-in page, and choose the workspace and what the assistant may do.
+3. **Ask for a document**, for example *"Generate an invoice PDF for Northwind from my invoice template"* or *"Build a delivery note template with our logo and a packing list."*
+
+The server is hosted: there is nothing to install and no API key or token to create. Each client's steps are under [Connect](#connect).
+
+Learn more on the [PDF Generator API MCP server](https://pdfgeneratorapi.com/integrations/mcp-server-pdf-generator-api) page. To build a template from a text description in the editor, see the [AI template builder](https://pdfgeneratorapi.com/ai-template-builder).
 
 ## Connect
 
@@ -193,5 +202,7 @@ Custom patches may need to be re-applied after regeneration.
 
 ## Resources
 
-- [MCP documentation](https://modelcontextprotocol.io)
+- [PDF Generator API MCP server](https://pdfgeneratorapi.com/integrations/mcp-server-pdf-generator-api)
+- [AI template builder](https://pdfgeneratorapi.com/ai-template-builder)
 - [PDF Generator API documentation](https://docs.pdfgeneratorapi.com/v4)
+- [MCP documentation](https://modelcontextprotocol.io)
