@@ -10,11 +10,12 @@
 ### Changed
 
 - The server's own address, such as https://mcp.pdfgeneratorapi.com/, serves a short page saying what the server is, its URL and how a connection is made and ended, with links to the documentation, the API reference, the privacy notice, the terms and support. It replaces the StreamableHTTP test client, and has no scripts.
-- A document asked for with `output: "base64"`, the default of the generate operations, the HTML and URL conversions and the PDF tools, comes back as `output: "file"` does: a short line naming the file, its type and size, and the file as an embedded resource. `convert_pdf_to_image` gets a file a page, each line saying which of them it is, in page order. What the answer says besides the file, such as `optimize_document`'s size stats, comes on that line as JSON. The server instructions and `call_operation` say to ask for a link (output url) to pass a document on to another operation as its file URL. The API sends such a file as base64 inside JSON, which reached the client as text: a one-page PDF cost it thousands of tokens. A file the client reads as text, such as an XML e-invoice, still comes back as the JSON the API sent.
+- A document left to the default output, `base64`, of the generate operations, the HTML and URL conversions, `generate_qr_code`, `convert_pdf_to_image` and the PDF tools comes back as `output: "file"` does: a short line naming the file, its type and size, and the file as an embedded resource. The API sends such a file as base64 inside JSON, which reached the client as text: a one-page PDF cost it thousands of tokens. A call that asks for `output: "base64"` itself still gets that JSON, to pass the document to another operation as its `file_base64`; the server instructions and `call_operation` say so, and to do that rather than ask for a link, which would store the document for 30 days. `convert_pdf_to_image` gets a file a page, each line saying which of them it is, in page order. What the answer says besides the file, such as `optimize_document`'s size stats, comes on that line as JSON. A file the client reads as text, such as an XML e-invoice or an HTML document, still comes back as the JSON the API sent.
 
 ### Fixed
 
 - An API error reaches the client with up to 2000 characters of its body, up from 200, so a validation error that lists several fields arrives with its message and the field errors that fit, about 20, rather than cut off after the first. The server's own log still keeps the first 200 characters.
+- A call answered with a file whose name has a `%` in it, such as `50%_off.pdf`, no longer fails with "URI malformed": a plain `filename=` is taken as it is, and only the `filename*=UTF-8''` form is percent-decoded.
 
 ## 6.0.0 — 2026-11-25
 

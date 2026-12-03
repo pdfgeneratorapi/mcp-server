@@ -55,14 +55,15 @@ describe('the server instructions', () => {
   });
 
   /**
-   * A PDF or an image asked for as base64 or file comes back as a file, not as text the model could pass
-   * on, so a document that goes on to another operation is asked for as a link.
+   * A PDF or an image left to the default output comes back as a file, not as text the model could
+   * pass on. Asked for with output base64 it comes back as text, and that, not a link, is how a
+   * document goes on to another operation: a link would store it, unprotected, for 30 days.
    */
-  it('ask for a link only when the user wants one, or to pass a document to another operation', async () => {
+  it('ask for a link only when the user wants one, and for base64 to pass a document to another operation', async () => {
     const instructions = (await connectedClient()).getInstructions() ?? '';
 
-    expect(instructions).toContain('Ask for a document as a link (output url or viewer) only when the user wants a link, or to pass the document to another operation as its file URL: a link stores the document for 30 days. A PDF or an image asked for as base64 or file comes back as a file, not as text.');
-    expect(metaTools.get('call_operation')?.description).toContain('Ask for a document as a link (output url or viewer) only when the user wants one, or to pass the document to another operation as its file URL: a link stores the document for 30 days.');
+    expect(instructions).toContain('Ask for a document as a link (output url or viewer) only when the user wants a link: a link stores the document for 30 days. A PDF or an image comes back as a file, not as text, unless output base64 is asked for: to pass a document to another operation, ask for it with output base64 and give that text to the other operation as its base64 file, not a link.');
+    expect(metaTools.get('call_operation')?.description).toContain('Ask for a document as a link (output url or viewer) only when the user wants one: a link stores the document for 30 days. To pass a document to another operation, ask for it with output base64, which comes back as text, and give that to the other operation as its base64 file.');
   });
 
   it('say that convert_pdf_to_image answers with the images as files', () => {

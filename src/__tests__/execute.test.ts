@@ -238,6 +238,63 @@ describe('executeApiTool', () => {
     expect((result.content[0] as any).text).toContain(`${pdf.length} bytes`);
   });
 
+  /** A document name may hold a %, which the API keeps, and a % alone is not percent-encoding. */
+  it.each([
+    ['inline; filename="50%_off.pdf"', '50%_off.pdf'],
+    ['attachment; filename="100% done.zip"', '100% done.zip'],
+    ['attachment; filename="INV%20001.pdf"', 'INV%20001.pdf'],
+    ["attachment; filename*=UTF-8''Rechnung%20%C3%84.pdf", 'Rechnung Ä.pdf'],
+    ["attachment; filename*=UTF-8''50%_off.pdf", '50%_off.pdf'],
+  ])('names a file from %s as %s, without failing', async (contentDisposition, filename) => {
+    mockAxios.mockResolvedValue({ status: 201, headers: { 'content-type': 'application/pdf', 'content-disposition': contentDisposition }, data: toArrayBuffer(Buffer.from('%PDF-1.4')) });
+
+    const result = await executeApiTool('testTool', makeTool(), {});
+
+    expect(result.isError).toBeFalsy();
+    expect((result.content[0] as any).text).toBe(`API Response (Status: 201): application/pdf file "${filename}", 8 bytes`);
+  });
+
+  it('shows the pages of a zip named with a bare % as images, for an operation that shows images', async () => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIABQABNjN9GQAAAABJRElFTkSuQmCC', 'base64');
+    mockAxios.mockResolvedValue({ status: 200, headers: { 'content-type': 'image/png', 'content-disposition': 'inline; filename="100% done.png"' }, data: toArrayBuffer(png) });
+
+    const result = await executeApiTool('testTool', makeTool({ imageResponse: true }), {});
+
+    expect(result.isError).toBeFalsy();
+    expect(result.content).toEqual([
+      { type: 'text', text: 'API Response (Status: 200): 1 image' },
+      { type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
+    ]);
+  });
+
+  /**
+   * A call that asks for output base64 itself gets the base64 text, to pass the document to another
+   * operation as its file_base64; only a call that leaves the output to its default gets a file.
+   */
+  describe('a document asked for with output base64', () => {
+    const pdf = Buffer.from('%PDF-1.4 converted');
+    const body = { response: pdf.toString('base64'), meta: { name: 'page.pdf', display_name: 'page', encoding: 'base64', 'content-type': 'application/pdf' } };
+
+    beforeEach(() => {
+      mockAxios.mockResolvedValue({ status: 201, headers: { 'content-type': 'application/json' }, data: jsonBytes(body) });
+    });
+
+    it.each([
+      ['convert_html_to_pdf', { requestBody: { content: '<p>Invoice</p>', output: 'base64' } }],
+      ['add_watermark', { requestBody: { file_url: 'https://example.com/a.pdf', watermark: { text: { content: 'DRAFT' } }, output: 'base64' } }],
+    ])('comes back as the JSON the API sent from %s', async (id, args) => {
+      const result = await executeApiTool(id, toolDefinitionMap.get(id)!, args);
+
+      expect(result.content).toEqual([{ type: 'text', text: `API Response (Status: 201):\n${JSON.stringify(body)}` }]);
+    });
+
+    it('comes back as a file when the call leaves the output to its default', async () => {
+      const result = await executeApiTool('convert_html_to_pdf', toolDefinitionMap.get('convert_html_to_pdf')!, { requestBody: { content: '<p>Invoice</p>' } });
+
+      expect((result.content as any[]).map(item => item.type)).toEqual(['text', 'resource']);
+    });
+  });
+
   /**
    * With output base64, the API answers with the file as base64 inside JSON. As text, a one-page
    * PDF would cost the client thousands of tokens, so it comes back as output file does.
@@ -271,7 +328,7 @@ describe('executeApiTool', () => {
 
   it.each([
     ['an XML e-invoice, which the client reads as text', { response: Buffer.from('<Invoice/>').toString('base64'), meta: { name: 'invoice.xml', encoding: 'base64', 'content-type': 'application/xml' } }],
-    ['a body without the base64 encoding in its meta', { response: 'JVBERi0xLjQK', meta: { name: 'a.pdf', 'content-type': 'application/pdf' } }],
+    ['a body whose meta says another encoding, though it mentions base64', { response: 'JVBERi0xLjQK', meta: { name: 'base64.pdf', encoding: 'binary', 'content-type': 'application/pdf' } }],
     ['a response that is not base64', { response: 'not base64!', meta: { name: 'a.pdf', encoding: 'base64', 'content-type': 'application/pdf' } }],
     ['a response that is not a string', { response: { id: 7 }, meta: { encoding: 'base64', 'content-type': 'application/pdf' } }],
     ['an empty response, which would look like an empty file', { response: '', meta: { name: 'a.pdf', encoding: 'base64', 'content-type': 'application/pdf' } }],

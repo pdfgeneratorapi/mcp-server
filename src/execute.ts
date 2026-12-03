@@ -165,6 +165,7 @@ export async function executeApiTool(
         response.data,
         summarize,
         definition.imageResponse,
+        asksForBase64(validatedArgs),
     );
 
   } catch (error: unknown) {
@@ -202,17 +203,19 @@ export async function executeApiTool(
 const TEXT_CONTENT_TYPES = [/^text\//, /json/, /xml/, /javascript/, /x-www-form-urlencoded/];
 
 /**
- * Turns an API response into tool content: JSON pretty-printed, and summarized when the tool
+ * Turns an API response into tool content: JSON compacted, and summarized when the tool
  * summarizes it, text decoded, images shown as images when the tool answers with them, and any
  * other body (PDFs, images) returned byte for byte as an embedded resource, whether the API sent
- * the file itself or, for output base64, inside JSON.
+ * the file itself or, for output base64 left to its default, inside JSON. A call that asked for
+ * output base64 itself gets that JSON, to pass the document on.
  */
 function formatResponse(
     status: number,
     headers: Record<string, unknown>,
     data: unknown,
     summarize?: (body: JsonObject) => JsonObject,
-    images?: boolean
+    images?: boolean,
+    keepBase64?: boolean
 ): CallToolResult {
     const contentType = String(headers['content-type'] ?? '').toLowerCase();
     const body = toBuffer(data);
@@ -235,7 +238,7 @@ function formatResponse(
         return { content: [{ type: 'text', text: `API Response (Status: ${status}), summarized; set ${FULL_RESPONSE_ARGUMENT} to true for all of it:\n${summary}` }] };
     }
 
-    const document = contentType.includes('json') ? encodedDocument(body) : undefined;
+    const document = contentType.includes('json') && !keepBase64 ? encodedDocument(body) : undefined;
 
     if (document) {
         return documentResult(status, document, images);
@@ -334,6 +337,14 @@ function encodedDocument(body: Buffer): EncodedDocument | undefined {
 
 function isObject(value: unknown): value is JsonObject {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Whether a call asked for output base64 itself, rather than leaving the output to its default.
+ * Validation fills in no default, so an output in the arguments is one the client sent.
+ */
+function asksForBase64(args: JsonObject): boolean {
+    return args.output === 'base64' || (isObject(args.requestBody) && args.requestBody.output === 'base64');
 }
 
 function isBase64(value: unknown): value is string {
@@ -450,10 +461,25 @@ function safeStringify(value: unknown): string {
     }
 }
 
+/**
+ * The file name a Content-Disposition gives: the percent-encoded filename*=UTF-8'' form decoded,
+ * a plain filename= as it is, since a % in a document's name is the name's own.
+ */
 function filenameOf(contentDisposition: unknown): string | null {
-    const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(String(contentDisposition ?? ''));
+    const header = String(contentDisposition ?? '');
+    const encoded = /filename\*=UTF-8''([^";]+)/i.exec(header);
 
-    return match ? decodeURIComponent(match[1]) : null;
+    if (encoded) {
+        try {
+            return decodeURIComponent(encoded[1]);
+        } catch {
+            return encoded[1];
+        }
+    }
+
+    const plain = /filename="?([^";]+)"?/i.exec(header);
+
+    return plain ? plain[1] : null;
 }
 
 /**
