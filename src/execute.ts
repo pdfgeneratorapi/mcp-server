@@ -238,7 +238,7 @@ function formatResponse(
     const document = contentType.includes('json') ? encodedDocument(body) : undefined;
 
     if (document) {
-        return fileResult(status, document.mimeType, document.filename, document.bytes, images);
+        return documentResult(status, document, images);
     }
 
     if (isTextType(contentType)) {
@@ -268,39 +268,95 @@ function fileResult(status: number, mimeType: string, filename: string, body: Bu
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
+/** The meta fields an encoded document's own name, type and size already say. */
+const DESCRIBED_META = new Set(['name', 'display_name', 'encoding', 'content-type']);
+
+const EXTENSIONS: Record<string, string> = {
+    'application/pdf': 'pdf',
+    'application/zip': 'zip',
+    'image/png': 'png',
+    'image/jpeg': 'jpg',
+};
+
 interface EncodedDocument {
-    bytes: Buffer;
     mimeType: string;
-    filename: string;
+    files: { bytes: Buffer; filename: string }[];
+    /** What the answer says besides the files, such as optimize_document's stats. */
+    rest: JsonObject;
 }
 
 /**
- * The file in a JSON answer to output base64, { response: <base64>, meta: { name, encoding:
- * "base64", content-type } }, unless it is text, such as an XML e-invoice, which the client reads.
+ * The files in a JSON answer to output base64, { response: <base64, or a list of them, one a
+ * page>, meta: { name, encoding: "base64", content-type } }, unless they are text, such as an XML
+ * e-invoice, which the client reads.
  */
 function encodedDocument(body: Buffer): EncodedDocument | undefined {
     if (!body.includes('base64')) {
         return undefined;
     }
 
-    const json = parseJson(body) as JsonObject | undefined;
-    const meta = json?.meta;
+    const json = parseJson(body);
 
-    if (typeof json?.response !== 'string' || meta?.encoding !== 'base64' || typeof meta['content-type'] !== 'string') {
+    if (!isObject(json) || !isObject(json.meta)) {
+        return undefined;
+    }
+
+    const { response, meta, ...others } = json;
+
+    if (meta.encoding !== 'base64' || typeof meta['content-type'] !== 'string') {
         return undefined;
     }
 
     const mimeType = meta['content-type'].split(';')[0].trim().toLowerCase();
+    const encoded = typeof response === 'string' ? [response] : response;
 
-    if (isTextType(mimeType) || !BASE64.test(json.response)) {
+    if (isTextType(mimeType) || !Array.isArray(encoded) || encoded.length === 0 || !encoded.every(isBase64)) {
         return undefined;
     }
 
+    const filename = typeof meta.name === 'string' && meta.name !== ''
+        ? meta.name
+        : EXTENSIONS[mimeType] ? `document.${EXTENSIONS[mimeType]}` : 'document';
+    const metaRest = Object.fromEntries(Object.entries(meta).filter(([key]) => !DESCRIBED_META.has(key)));
+
     return {
-        bytes: Buffer.from(json.response, 'base64'),
         mimeType,
-        filename: typeof meta.name === 'string' && meta.name !== '' ? meta.name : 'document',
+        files: encoded.map((value: string, index: number) => ({
+            bytes: Buffer.from(value, 'base64'),
+            filename: encoded.length === 1 ? filename : numbered(filename, index + 1),
+        })),
+        rest: Object.keys(metaRest).length > 0 ? { ...others, meta: metaRest } : others,
     };
+}
+
+function isObject(value: unknown): value is JsonObject {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isBase64(value: unknown): value is string {
+    return typeof value === 'string' && value.length > 0 && value.length % 4 === 0 && BASE64.test(value);
+}
+
+/** A file name with a number before its extension: page-1.png for page.png. */
+function numbered(filename: string, number: number): string {
+    const dot = filename.lastIndexOf('.');
+
+    return dot > 0 ? `${filename.slice(0, dot)}-${number}${filename.slice(dot)}` : `${filename}-${number}`;
+}
+
+/**
+ * The files of an encoded document, each as output file returns it, and after the first line what
+ * the answer says besides them.
+ */
+function documentResult(status: number, document: EncodedDocument, images?: boolean): CallToolResult {
+    const content = document.files.flatMap(file => fileResult(status, document.mimeType, file.filename, file.bytes, images).content);
+    const [first] = content;
+
+    if (Object.keys(document.rest).length > 0 && first?.type === 'text') {
+        content[0] = { ...first, text: `${first.text}\n${JSON.stringify(document.rest)}` };
+    }
+
+    return { content };
 }
 
 const ZIP_CONTENT_TYPE = 'application/zip';

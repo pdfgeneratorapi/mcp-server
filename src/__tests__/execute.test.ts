@@ -274,12 +274,69 @@ describe('executeApiTool', () => {
     ['a body without the base64 encoding in its meta', { response: 'JVBERi0xLjQK', meta: { name: 'a.pdf', 'content-type': 'application/pdf' } }],
     ['a response that is not base64', { response: 'not base64!', meta: { name: 'a.pdf', encoding: 'base64', 'content-type': 'application/pdf' } }],
     ['a response that is not a string', { response: { id: 7 }, meta: { encoding: 'base64', 'content-type': 'application/pdf' } }],
+    ['an empty response, which would look like an empty file', { response: '', meta: { name: 'a.pdf', encoding: 'base64', 'content-type': 'application/pdf' } }],
+    ['a response whose length is not a multiple of 4', { response: 'JVBERi0', meta: { name: 'a.pdf', encoding: 'base64', 'content-type': 'application/pdf' } }],
+    ['an empty list of pages', { response: [], meta: { name: 'document.png', encoding: 'base64', 'content-type': 'image/png' } }],
+    ['a list of pages with one that is not base64', { response: ['iVBORw0KGgo=', 'not base64!'], meta: { name: 'document.png', encoding: 'base64', 'content-type': 'image/png' } }],
   ])('leaves %s as JSON text', async (_case, body) => {
     mockAxios.mockResolvedValue({ status: 200, headers: { 'content-type': 'application/json' }, data: jsonBytes(body) });
 
     const result = await executeApiTool('testTool', makeTool(), {});
 
     expect(result.content).toEqual([{ type: 'text', text: `API Response (Status: 200):\n${JSON.stringify(body)}` }]);
+  });
+
+  /** convert_pdf_to_image answers output base64 with a list, one base64 image a page. */
+  it('returns each page of a list of base64 images as a file of its own, numbered', async () => {
+    const pages = [Buffer.from('page one'), Buffer.from('page two!')];
+    const meta = { name: 'document.png', display_name: 'document', encoding: 'base64', 'content-type': 'image/png' };
+    mockAxios.mockResolvedValue({ status: 201, headers: { 'content-type': 'application/json' }, data: jsonBytes({ response: pages.map(page => page.toString('base64')), meta }) });
+
+    const result = await executeApiTool('testTool', makeTool(), {});
+
+    expect(result.content).toEqual([
+      { type: 'text', text: `API Response (Status: 201): image/png file "document-1.png", ${pages[0].length} bytes` },
+      { type: 'resource', resource: { uri: 'file:///document-1.png', mimeType: 'image/png', blob: pages[0].toString('base64') } },
+      { type: 'text', text: `API Response (Status: 201): image/png file "document-2.png", ${pages[1].length} bytes` },
+      { type: 'resource', resource: { uri: 'file:///document-2.png', mimeType: 'image/png', blob: pages[1].toString('base64') } },
+    ]);
+  });
+
+  it('names the one page of a list of base64 images as the API does', async () => {
+    const page = Buffer.from('page one');
+    const meta = { name: 'document.png', encoding: 'base64', 'content-type': 'image/png' };
+    mockAxios.mockResolvedValue({ status: 201, headers: { 'content-type': 'application/json' }, data: jsonBytes({ response: [page.toString('base64')], meta }) });
+
+    const result = await executeApiTool('testTool', makeTool(), {});
+
+    expect((result.content[1] as any).resource.uri).toBe('file:///document.png');
+  });
+
+  /** optimize_document reports in meta.stats how much smaller the PDF got, which the client needs to tell the user. */
+  it('keeps what the API says besides the file, such as optimize_document\'s stats', async () => {
+    const pdf = Buffer.from('%PDF-1.4 optimized');
+    const meta = { name: 'small.pdf', display_name: 'small', encoding: 'base64', 'content-type': 'application/pdf', stats: { original_size: 120, optimized_size: 48, unit: 'KB' } };
+    mockAxios.mockResolvedValue({ status: 200, headers: { 'content-type': 'application/json' }, data: jsonBytes({ response: pdf.toString('base64'), meta }) });
+
+    const result = await executeApiTool('testTool', makeTool(), {});
+
+    expect(result.content).toEqual([
+      { type: 'text', text: `API Response (Status: 200): application/pdf file "small.pdf", ${pdf.length} bytes\n{"meta":{"stats":{"original_size":120,"optimized_size":48,"unit":"KB"}}}` },
+      { type: 'resource', resource: { uri: 'file:///small.pdf', mimeType: 'application/pdf', blob: pdf.toString('base64') } },
+    ]);
+  });
+
+  /** generate_qr_code's meta has no name: the file is named from its type. */
+  it('names a base64 file the API gives no name from its type', async () => {
+    const png = Buffer.from('qr code png');
+    mockAxios.mockResolvedValue({ status: 200, headers: { 'content-type': 'application/json' }, data: jsonBytes({ response: png.toString('base64'), meta: { encoding: 'base64', 'content-type': 'image/png' } }) });
+
+    const result = await executeApiTool('testTool', makeTool(), {});
+
+    expect(result.content).toEqual([
+      { type: 'text', text: `API Response (Status: 200): image/png file "document.png", ${png.length} bytes` },
+      { type: 'resource', resource: { uri: 'file:///document.png', mimeType: 'image/png', blob: png.toString('base64') } },
+    ]);
   });
 
   it('should decode a text body that arrives as bytes', async () => {
