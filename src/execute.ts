@@ -202,7 +202,8 @@ const TEXT_CONTENT_TYPES = [/^text\//, /json/, /xml/, /javascript/, /x-www-form-
 /**
  * Turns an API response into tool content: JSON pretty-printed, and summarized when the tool
  * summarizes it, text decoded, images shown as images when the tool answers with them, and any
- * other body (PDFs, images) returned byte for byte as an embedded resource.
+ * other body (PDFs, images) returned byte for byte as an embedded resource, whether the API sent
+ * the file itself or, for output base64, inside JSON.
  */
 function formatResponse(
     status: number,
@@ -232,23 +233,71 @@ function formatResponse(
         return { content: [{ type: 'text', text: `API Response (Status: ${status}), summarized; set ${FULL_RESPONSE_ARGUMENT} to true for all of it:\n${summary}` }] };
     }
 
-    if (contentType === '' || TEXT_CONTENT_TYPES.some(pattern => pattern.test(contentType))) {
+    const document = contentType.includes('json') ? encodedDocument(body) : undefined;
+
+    if (document) {
+        return fileResult(status, document.mimeType, document.filename, document.bytes, images);
+    }
+
+    if (isTextType(contentType)) {
         return { content: [{ type: 'text', text: `API Response (Status: ${status}):\n${decodeText(body, contentType)}` }] };
     }
 
-    const mimeType = contentType.split(';')[0].trim();
+    return fileResult(status, contentType.split(';')[0].trim(), filenameOf(headers['content-disposition']) ?? 'document', body, images);
+}
 
+function isTextType(contentType: string): boolean {
+    return contentType === '' || TEXT_CONTENT_TYPES.some(pattern => pattern.test(contentType));
+}
+
+/** A file as tool content: images as images when the tool answers with them, anything else as an embedded resource. */
+function fileResult(status: number, mimeType: string, filename: string, body: Buffer, images?: boolean): CallToolResult {
     if (images && (mimeType.startsWith('image/') || mimeType === ZIP_CONTENT_TYPE)) {
         return imageResult(status, mimeType, body);
     }
-
-    const filename = filenameOf(headers['content-disposition']) ?? 'document';
 
     return {
         content: [
             { type: 'text', text: `API Response (Status: ${status}): ${mimeType} file "${filename}", ${body.length} bytes` },
             { type: 'resource', resource: { uri: `file:///${encodeURIComponent(filename)}`, mimeType, blob: body.toString('base64') } },
         ],
+    };
+}
+
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+interface EncodedDocument {
+    bytes: Buffer;
+    mimeType: string;
+    filename: string;
+}
+
+/**
+ * The file in a JSON answer to output base64, { response: <base64>, meta: { name, encoding:
+ * "base64", content-type } }, unless it is text, such as an XML e-invoice, which the client reads.
+ */
+function encodedDocument(body: Buffer): EncodedDocument | undefined {
+    if (!body.includes('base64')) {
+        return undefined;
+    }
+
+    const json = parseJson(body) as JsonObject | undefined;
+    const meta = json?.meta;
+
+    if (typeof json?.response !== 'string' || meta?.encoding !== 'base64' || typeof meta['content-type'] !== 'string') {
+        return undefined;
+    }
+
+    const mimeType = meta['content-type'].split(';')[0].trim().toLowerCase();
+
+    if (isTextType(mimeType) || !BASE64.test(json.response)) {
+        return undefined;
+    }
+
+    return {
+        bytes: Buffer.from(json.response, 'base64'),
+        mimeType,
+        filename: typeof meta.name === 'string' && meta.name !== '' ? meta.name : 'document',
     };
 }
 

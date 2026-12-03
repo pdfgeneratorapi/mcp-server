@@ -238,6 +238,50 @@ describe('executeApiTool', () => {
     expect((result.content[0] as any).text).toContain(`${pdf.length} bytes`);
   });
 
+  /**
+   * With output base64, the API answers with the file as base64 inside JSON. As text, a one-page
+   * PDF would cost the client thousands of tokens, so it comes back as output file does.
+   */
+  it('returns a document the API sends as base64 in JSON as an embedded resource, as for output file', async () => {
+    const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.from([0x00, 0xff, 0xfe, 0x80]), Buffer.from('\n%%EOF')]);
+    const meta = { name: 'resource-check.pdf', display_name: 'resource-check.pdf', encoding: 'base64', 'content-type': 'application/pdf' };
+    mockAxios.mockResolvedValue({ status: 201, headers: { 'content-type': 'application/json' }, data: jsonBytes({ response: pdf.toString('base64'), meta }) });
+
+    const result = await executeApiTool('testTool', makeTool(), {});
+
+    expect(result.isError).toBeFalsy();
+    expect(result.content).toEqual([
+      { type: 'text', text: `API Response (Status: 201): application/pdf file "resource-check.pdf", ${pdf.length} bytes` },
+      { type: 'resource', resource: { uri: 'file:///resource-check.pdf', mimeType: 'application/pdf', blob: pdf.toString('base64') } },
+    ]);
+  });
+
+  it('shows a base64 image as an image block for an operation that shows images', async () => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIABQABNjN9GQAAAABJRElFTkSuQmCC', 'base64');
+    const meta = { name: 'page-1.png', encoding: 'base64', 'content-type': 'image/png' };
+    mockAxios.mockResolvedValue({ status: 200, headers: { 'content-type': 'application/json' }, data: jsonBytes({ response: png.toString('base64'), meta }) });
+
+    const result = await executeApiTool('testTool', makeTool({ imageResponse: true }), {});
+
+    expect(result.content).toEqual([
+      { type: 'text', text: 'API Response (Status: 200): 1 image' },
+      { type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
+    ]);
+  });
+
+  it.each([
+    ['an XML e-invoice, which the client reads as text', { response: Buffer.from('<Invoice/>').toString('base64'), meta: { name: 'invoice.xml', encoding: 'base64', 'content-type': 'application/xml' } }],
+    ['a body without the base64 encoding in its meta', { response: 'JVBERi0xLjQK', meta: { name: 'a.pdf', 'content-type': 'application/pdf' } }],
+    ['a response that is not base64', { response: 'not base64!', meta: { name: 'a.pdf', encoding: 'base64', 'content-type': 'application/pdf' } }],
+    ['a response that is not a string', { response: { id: 7 }, meta: { encoding: 'base64', 'content-type': 'application/pdf' } }],
+  ])('leaves %s as JSON text', async (_case, body) => {
+    mockAxios.mockResolvedValue({ status: 200, headers: { 'content-type': 'application/json' }, data: jsonBytes(body) });
+
+    const result = await executeApiTool('testTool', makeTool(), {});
+
+    expect(result.content).toEqual([{ type: 'text', text: `API Response (Status: 200):\n${JSON.stringify(body)}` }]);
+  });
+
   it('should decode a text body that arrives as bytes', async () => {
     mockAxios.mockResolvedValue({ status: 200, headers: { 'content-type': 'application/xml' }, data: toArrayBuffer(Buffer.from('<Invoice>€</Invoice>')) });
 
