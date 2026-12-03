@@ -252,15 +252,18 @@ function isTextType(contentType: string): boolean {
     return contentType === '' || TEXT_CONTENT_TYPES.some(pattern => pattern.test(contentType));
 }
 
-/** A file as tool content: images as images when the tool answers with them, anything else as an embedded resource. */
-function fileResult(status: number, mimeType: string, filename: string, body: Buffer, images?: boolean): CallToolResult {
+/**
+ * A file as tool content: images as images when the tool answers with them, anything else as an
+ * embedded resource, its line naming it and, given a position, where it is among the files.
+ */
+function fileResult(status: number, mimeType: string, filename: string, body: Buffer, images?: boolean, position?: string): CallToolResult {
     if (images && (mimeType.startsWith('image/') || mimeType === ZIP_CONTENT_TYPE)) {
         return imageResult(status, mimeType, body);
     }
 
     return {
         content: [
-            { type: 'text', text: `API Response (Status: ${status}): ${mimeType} file "${filename}", ${body.length} bytes` },
+            { type: 'text', text: `API Response (Status: ${status}): ${mimeType} file "${filename}"${position ? ` (${position})` : ''}, ${body.length} bytes` },
             { type: 'resource', resource: { uri: `file:///${encodeURIComponent(filename)}`, mimeType, blob: body.toString('base64') } },
         ],
     };
@@ -349,7 +352,15 @@ function numbered(filename: string, number: number): string {
  * the answer says besides them.
  */
 function documentResult(status: number, document: EncodedDocument, images?: boolean): CallToolResult {
-    const content = document.files.flatMap(file => fileResult(status, document.mimeType, file.filename, file.bytes, images).content);
+    const count = document.files.length;
+    const content = document.files.flatMap((file, index) => fileResult(
+        status,
+        document.mimeType,
+        file.filename,
+        file.bytes,
+        images,
+        count > 1 ? `${index + 1} of ${count}, in page order` : undefined,
+    ).content);
     const [first] = content;
 
     if (Object.keys(document.rest).length > 0 && first?.type === 'text') {

@@ -295,9 +295,9 @@ describe('executeApiTool', () => {
     const result = await executeApiTool('testTool', makeTool(), {});
 
     expect(result.content).toEqual([
-      { type: 'text', text: `API Response (Status: 201): image/png file "document-1.png", ${pages[0].length} bytes` },
+      { type: 'text', text: `API Response (Status: 201): image/png file "document-1.png" (1 of 2, in page order), ${pages[0].length} bytes` },
       { type: 'resource', resource: { uri: 'file:///document-1.png', mimeType: 'image/png', blob: pages[0].toString('base64') } },
-      { type: 'text', text: `API Response (Status: 201): image/png file "document-2.png", ${pages[1].length} bytes` },
+      { type: 'text', text: `API Response (Status: 201): image/png file "document-2.png" (2 of 2, in page order), ${pages[1].length} bytes` },
       { type: 'resource', resource: { uri: 'file:///document-2.png', mimeType: 'image/png', blob: pages[1].toString('base64') } },
     ]);
   });
