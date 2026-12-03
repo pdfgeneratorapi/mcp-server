@@ -73,6 +73,20 @@ describe('the meta-tool descriptions', () => {
   });
 });
 
+/**
+ * A build mixes steps that read with steps that change the template, and each runs with its own
+ * tool: list_builder_tools gives each builder tool's mutates_template, and the run_builder_tool
+ * description says which run tool that means, so no step is refused first.
+ */
+describe('the run_builder_tool description', () => {
+  it('says which run tool a builder tool takes, from its mutates_template', () => {
+    const { description } = operations.get('run_builder_tool')!.definition;
+
+    expect(description).toContain('A builder tool whose mutates_template is false, as list_builder_tools gives it, only reads: run it with read_operation. One that changes the template runs with update_operation.');
+    expect(unknownNames(description).filter(name => name !== 'mutates_template')).toEqual([]);
+  });
+});
+
 describe('the prompts', () => {
   it.each([
     ['generate-pdf', { templateId: '42' }],

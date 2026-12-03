@@ -52,7 +52,7 @@ export const builderToolDefinitionMap: Map<string, McpToolDefinition> = new Map(
   }],
   [RUN_BUILDER_TOOL, {
     name: RUN_BUILDER_TOOL,
-    description: `Runs one template builder tool on a template: read its structure, add, patch, move or remove components, pages, table rows and columns, or validate it. Take the tool name and its arguments from ${LIST_BUILDER_TOOLS}, and build as ${GET_BUILDER_GUIDE} describes. Every change is saved at once and creates a template version.`,
+    description: `Runs one template builder tool on a template: read its structure, add, patch, move or remove components, pages, table rows and columns, or validate it. Take the tool name and its arguments from ${LIST_BUILDER_TOOLS}, and build as ${GET_BUILDER_GUIDE} describes. A builder tool whose mutates_template is false, as ${LIST_BUILDER_TOOLS} gives it, only reads: run it with read_operation. One that changes the template runs with update_operation. Every change is saved at once and creates a template version.`,
     inputSchema: {
       type: 'object',
       properties: {

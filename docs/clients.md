@@ -60,7 +60,7 @@ The server keeps the API credential of a connection for a few minutes. If it sti
 
 **ChatGPT**: a chat started before the connector was added or reinstalled cannot use it; attach the connector to the chat or start a new one.
 
-ChatGPT keeps the tool list it fetched earlier, and Codex uses the same list for the app (2026-11-19). When the server's tools change, the model keeps calling the old tools until the app's tools are refreshed in ChatGPT's app settings, or the app is removed and added again. After 6.0.0 every call was refused that way. After 7.0.0 only the updates are, since the old list has every run tool but `update_operation`. The refusal asks the model to tell the user so.
+ChatGPT keeps the tool list it fetched earlier, and Codex uses the same list for the app (2026-11-19). When the server's tools change, the model keeps calling the old tools until the app's tools are refreshed in ChatGPT's app settings, or the app is removed and added again. After 6.0.0 every call was refused that way. After 7.0.0 only the updates wait for the refresh, since the old list has every run tool but `update_operation`; for them the refusal asks the model to tell the user so. A 6.0.0 list also lets the model send a read to `call_operation`, which is now refused with the tool to use, `read_operation`, which it has.
 
 Codex runs several tool calls at once (2026-11-19). Some are then refused by the API, with `429` (it takes 2 requests a second) or `409` (a template takes one builder step at a time), and Codex runs them again.
 
