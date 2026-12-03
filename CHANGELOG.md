@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 7.0.0 — 2026-12-03
 
 ### Breaking
 

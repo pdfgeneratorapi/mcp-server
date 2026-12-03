@@ -39,12 +39,19 @@ Not yet recorded for the other clients.
 
 `read_operation` is hinted read-only, `call_operation` as a change that destroys nothing, and `update_operation` and `delete_operation` as destructive. Whether a client asks before running one is up to the client.
 
-These were recorded on 6.0.0, when `call_operation` also ran the updates and there was no `update_operation`:
+- **claude.ai** (2026-12-03, 7.0.0): the connector page lists `describe_operation`, `read_operation` and `search_operations` as read-only tools, and `call_operation`, `delete_operation` and `update_operation` as write/delete tools. With **Manual** selected in the chat, it asks before every tool, the read-only ones included, showing the tool's title (such as **Run an Update Operation**) and its arguments, with **Allow once**, **Always allow** and **Decline**. With **Auto** selected, it asks before none.
+
+Recorded on 6.0.0, when `call_operation` also ran the updates and there was no `update_operation`:
 
 - **ChatGPT**, tested through Codex (2026-11-19): asks before every `call_operation` and `delete_operation`, showing the operation's ID and arguments, with **Allow once**, **Always allow** and **Deny**. It runs `read_operation` without asking.
 - **claude.ai** (2026-11-18), with **Auto** selected in the chat, ran `delete_operation` without asking.
 
-Not yet recorded for `update_operation`.
+### Returned files
+
+A document left to the default output comes back as an embedded file (7.0.0).
+
+- **claude.ai** (2026-12-03): a PDF appears as a file card that opens in the side panel and can be downloaded; page images appear as thumbnails with **Download all**. To pass a document to another operation, it asked for `output: base64` and gave the answer's `response` to the next operation as `file_base64`, with no link.
+- **Claude Code** (2026-12-03): saves the file and gives the model its path.
 
 ### Ended connections
 
