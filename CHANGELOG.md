@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- An API error reaches the client with up to 2000 characters of its body, up from 200, so a validation error that lists several fields arrives with every field and its message, rather than cut off after the first.
+
 ## 6.0.0 — 2026-11-25
 
 ### Breaking

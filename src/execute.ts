@@ -350,8 +350,14 @@ async function authenticated(config: AxiosRequestConfig, upstreamAuth?: Upstream
 }
 
 /**
+ * The most of an API error body a client gets: enough for a validation error that lists several
+ * fields, which the client needs to fix its call.
+ */
+const MAX_ERROR_BODY_LENGTH = 2000;
+
+/**
  * Formats API errors for better readability
- * 
+ *
  * @param error Axios error
  * @returns Formatted error message
  */
@@ -362,14 +368,13 @@ function formatApiError(error: AxiosError): string {
         const rawData = error.response.data;
         const bytes = toBuffer(rawData);
         const responseData = bytes === null ? rawData : bytes.toString('utf8');
-        const MAX_LEN = 200;
-        if (typeof responseData === 'string') { 
-            message += `Response: ${responseData.substring(0, MAX_LEN)}${responseData.length > MAX_LEN ? '...' : ''}`; 
+        if (typeof responseData === 'string') {
+            message += `Response: ${responseData.substring(0, MAX_ERROR_BODY_LENGTH)}${responseData.length > MAX_ERROR_BODY_LENGTH ? '...' : ''}`;
         }
-        else if (responseData) { 
-            try { 
-                const jsonString = JSON.stringify(responseData); 
-                message += `Response: ${jsonString.substring(0, MAX_LEN)}${jsonString.length > MAX_LEN ? '...' : ''}`; 
+        else if (responseData) {
+            try {
+                const jsonString = JSON.stringify(responseData);
+                message += `Response: ${jsonString.substring(0, MAX_ERROR_BODY_LENGTH)}${jsonString.length > MAX_ERROR_BODY_LENGTH ? '...' : ''}`;
             } catch { 
                 message += 'Response: [Could not serialize data]'; 
             } 
