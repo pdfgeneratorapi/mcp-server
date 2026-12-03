@@ -6,14 +6,17 @@
 
 - Each run tool runs one kind of operation and no other, so its hints hold for every run of it. `tools/list` lists six tools. `update_operation` is new: it runs the operations that change or replace something stored, `update_template`, `update_form`, `promote_template_version` and `run_builder_tool` with a builder tool that changes the template, and is hinted destructive, like `delete_operation`, so a client may ask before running it. `call_operation` runs only the operations that create or generate something, and is titled "Run a Create Operation". Neither `call_operation` nor `delete_operation` runs an operation that only reads any more, and `delete_operation` runs deletes only, so it is now hinted idempotent. A run sent to the wrong tool is refused before it reaches the API, with an error naming the tool to use.
 - A client that keeps the tool list it fetched before the upgrade, as ChatGPT does for an app, has no `update_operation`, so it cannot update a template or a form, promote a template version or change a template with the builder until its tools are refreshed. The refusal tells the model to ask the user to refresh this server's tools, or to remove the server and add it again.
+- A document left to the default output, `base64`, comes back as a file, an embedded resource, not as the JSON text the API sends. A call that asks for `output: "base64"` itself still gets the text. See Changed.
 
 ### Changed
 
 - The server's own address, such as https://mcp.pdfgeneratorapi.com/, serves a short page saying what the server is, its URL and how a connection is made and ended, with links to the documentation, the API reference, the privacy notice, the terms and support. It replaces the StreamableHTTP test client, and has no scripts.
+- A document left to the default output, `base64`, of the generate operations, the HTML and URL conversions, `generate_qr_code`, `convert_pdf_to_image` and the PDF tools comes back as `output: "file"` does (except `fill_form_fields`, whose answer the API does not mark as base64): a short line naming the file, its type and size, and the file as an embedded resource. The API sends such a file as base64 inside JSON, which reached the client as text: a one-page PDF cost it thousands of tokens. A call that asks for `output: "base64"` itself still gets that JSON, to pass the document to another operation as its `file_base64`; the server instructions and `call_operation` say so, and to do that rather than ask for a link, which would store the document for 30 days. `convert_pdf_to_image` gets a file a page, each line saying which of them it is, in page order. What the answer says besides the file, such as `optimize_document`'s size stats, comes on that line as JSON. A file the client reads as text, such as an XML e-invoice or an HTML document, still comes back as the JSON the API sent.
 
 ### Fixed
 
 - An API error reaches the client with up to 2000 characters of its body, up from 200, so a validation error that lists several fields arrives with its message and the field errors that fit, about 20, rather than cut off after the first. The server's own log still keeps the first 200 characters.
+- A call answered with a file whose name has a `%` in it, such as `50%_off.pdf`, no longer fails with "URI malformed": a plain `filename=` is taken as it is, and only the `filename*=UTF-8''` form is percent-decoded.
 
 ## 6.0.0 — 2026-11-25
 

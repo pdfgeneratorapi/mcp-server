@@ -165,6 +165,7 @@ export async function executeApiTool(
         response.data,
         summarize,
         definition.imageResponse,
+        asksForBase64(validatedArgs),
     );
 
   } catch (error: unknown) {
@@ -202,16 +203,19 @@ export async function executeApiTool(
 const TEXT_CONTENT_TYPES = [/^text\//, /json/, /xml/, /javascript/, /x-www-form-urlencoded/];
 
 /**
- * Turns an API response into tool content: JSON pretty-printed, and summarized when the tool
+ * Turns an API response into tool content: JSON compacted, and summarized when the tool
  * summarizes it, text decoded, images shown as images when the tool answers with them, and any
- * other body (PDFs, images) returned byte for byte as an embedded resource.
+ * other body (PDFs, images) returned byte for byte as an embedded resource, whether the API sent
+ * the file itself or, for output base64 left to its default, inside JSON. A call that asked for
+ * output base64 itself gets that JSON, to pass the document on.
  */
 function formatResponse(
     status: number,
     headers: Record<string, unknown>,
     data: unknown,
     summarize?: (body: JsonObject) => JsonObject,
-    images?: boolean
+    images?: boolean,
+    keepBase64?: boolean
 ): CallToolResult {
     const contentType = String(headers['content-type'] ?? '').toLowerCase();
     const body = toBuffer(data);
@@ -234,24 +238,148 @@ function formatResponse(
         return { content: [{ type: 'text', text: `API Response (Status: ${status}), summarized; set ${FULL_RESPONSE_ARGUMENT} to true for all of it:\n${summary}` }] };
     }
 
-    if (contentType === '' || TEXT_CONTENT_TYPES.some(pattern => pattern.test(contentType))) {
+    const document = contentType.includes('json') && !keepBase64 ? encodedDocument(body) : undefined;
+
+    if (document) {
+        return documentResult(status, document, images);
+    }
+
+    if (isTextType(contentType)) {
         return { content: [{ type: 'text', text: `API Response (Status: ${status}):\n${decodeText(body, contentType)}` }] };
     }
 
-    const mimeType = contentType.split(';')[0].trim();
+    return fileResult(status, contentType.split(';')[0].trim(), filenameOf(headers['content-disposition']) ?? 'document', body, images);
+}
 
+function isTextType(contentType: string): boolean {
+    return contentType === '' || TEXT_CONTENT_TYPES.some(pattern => pattern.test(contentType));
+}
+
+/**
+ * A file as tool content: images as images when the tool answers with them, anything else as an
+ * embedded resource, its line naming it and, given a position, where it is among the files.
+ */
+function fileResult(status: number, mimeType: string, filename: string, body: Buffer, images?: boolean, position?: string): CallToolResult {
     if (images && (mimeType.startsWith('image/') || mimeType === ZIP_CONTENT_TYPE)) {
         return imageResult(status, mimeType, body);
     }
 
-    const filename = filenameOf(headers['content-disposition']) ?? 'document';
-
     return {
         content: [
-            { type: 'text', text: `API Response (Status: ${status}): ${mimeType} file "${filename}", ${body.length} bytes` },
+            { type: 'text', text: `API Response (Status: ${status}): ${mimeType} file "${filename}"${position ? ` (${position})` : ''}, ${body.length} bytes` },
             { type: 'resource', resource: { uri: `file:///${encodeURIComponent(filename)}`, mimeType, blob: body.toString('base64') } },
         ],
     };
+}
+
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/** The meta fields an encoded document's own name, type and size already say. */
+const DESCRIBED_META = new Set(['name', 'display_name', 'encoding', 'content-type']);
+
+const EXTENSIONS: Record<string, string> = {
+    'application/pdf': 'pdf',
+    'application/zip': 'zip',
+    'image/png': 'png',
+    'image/jpeg': 'jpg',
+};
+
+interface EncodedDocument {
+    mimeType: string;
+    files: { bytes: Buffer; filename: string }[];
+    /** What the answer says besides the files, such as optimize_document's stats. */
+    rest: JsonObject;
+}
+
+/**
+ * The files in a JSON answer to output base64, { response: <base64, or a list of them, one a
+ * page>, meta: { name, encoding: "base64", content-type } }, unless they are text, such as an XML
+ * e-invoice, which the client reads.
+ */
+function encodedDocument(body: Buffer): EncodedDocument | undefined {
+    if (!body.includes('base64')) {
+        return undefined;
+    }
+
+    const json = parseJson(body);
+
+    if (!isObject(json) || !isObject(json.meta)) {
+        return undefined;
+    }
+
+    const { response, meta, ...others } = json;
+
+    if (meta.encoding !== 'base64' || typeof meta['content-type'] !== 'string') {
+        return undefined;
+    }
+
+    const mimeType = meta['content-type'].split(';')[0].trim().toLowerCase();
+    const encoded = typeof response === 'string' ? [response] : response;
+
+    if (isTextType(mimeType) || !Array.isArray(encoded) || encoded.length === 0 || !encoded.every(isBase64)) {
+        return undefined;
+    }
+
+    const filename = typeof meta.name === 'string' && meta.name !== ''
+        ? meta.name
+        : EXTENSIONS[mimeType] ? `document.${EXTENSIONS[mimeType]}` : 'document';
+    const metaRest = Object.fromEntries(Object.entries(meta).filter(([key]) => !DESCRIBED_META.has(key)));
+
+    return {
+        mimeType,
+        files: encoded.map((value: string, index: number) => ({
+            bytes: Buffer.from(value, 'base64'),
+            filename: encoded.length === 1 ? filename : numbered(filename, index + 1),
+        })),
+        rest: Object.keys(metaRest).length > 0 ? { ...others, meta: metaRest } : others,
+    };
+}
+
+function isObject(value: unknown): value is JsonObject {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Whether a call asked for output base64 itself, rather than leaving the output to its default.
+ * Every operation that takes an output takes it in its request body, and validation fills in no
+ * default, so an output there is one the client sent.
+ */
+function asksForBase64(args: JsonObject): boolean {
+    return isObject(args.requestBody) && args.requestBody.output === 'base64';
+}
+
+function isBase64(value: unknown): value is string {
+    return typeof value === 'string' && value.length > 0 && value.length % 4 === 0 && BASE64.test(value);
+}
+
+/** A file name with a number before its extension: page-1.png for page.png. */
+function numbered(filename: string, number: number): string {
+    const dot = filename.lastIndexOf('.');
+
+    return dot > 0 ? `${filename.slice(0, dot)}-${number}${filename.slice(dot)}` : `${filename}-${number}`;
+}
+
+/**
+ * The files of an encoded document, each as output file returns it, and after the first line what
+ * the answer says besides them.
+ */
+function documentResult(status: number, document: EncodedDocument, images?: boolean): CallToolResult {
+    const count = document.files.length;
+    const content = document.files.flatMap((file, index) => fileResult(
+        status,
+        document.mimeType,
+        file.filename,
+        file.bytes,
+        images,
+        count > 1 ? `${index + 1} of ${count}, in page order` : undefined,
+    ).content);
+    const [first] = content;
+
+    if (Object.keys(document.rest).length > 0 && first?.type === 'text') {
+        content[0] = { ...first, text: `${first.text}\n${JSON.stringify(document.rest)}` };
+    }
+
+    return { content };
 }
 
 const ZIP_CONTENT_TYPE = 'application/zip';
@@ -334,10 +462,30 @@ function safeStringify(value: unknown): string {
     }
 }
 
+/**
+ * The file name a Content-Disposition gives: the RFC 5987 filename*=charset'language'name form,
+ * percent-decoded when its charset is UTF-8, and a plain filename= as it is, since a % in a
+ * document's name is the name's own.
+ */
 function filenameOf(contentDisposition: unknown): string | null {
-    const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(String(contentDisposition ?? ''));
+    const header = String(contentDisposition ?? '');
+    const encoded = /filename\*=([^']*)'[^']*'([^";]+)/i.exec(header);
 
-    return match ? decodeURIComponent(match[1]) : null;
+    if (encoded) {
+        if (encoded[1].toLowerCase() !== 'utf-8') {
+            return encoded[2];
+        }
+
+        try {
+            return decodeURIComponent(encoded[2]);
+        } catch {
+            return encoded[2];
+        }
+    }
+
+    const plain = /filename="?([^";]+)"?/i.exec(header);
+
+    return plain ? plain[1] : null;
 }
 
 /**
