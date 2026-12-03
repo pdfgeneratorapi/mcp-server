@@ -429,7 +429,7 @@ export function createHttpApp(
   app.post("/mcp", (c) => mcpHandler.handlePostRequest(c));
   app.delete("/mcp", (c) => mcpHandler.handleDeleteRequest(c));
   
-  // Static files for the web client (if any)
+  // The landing page and the files beside it in public/
   app.get('/*', async (c) => {
     const filePath = c.req.path === '/' ? '/index.html' : c.req.path;
     try {
