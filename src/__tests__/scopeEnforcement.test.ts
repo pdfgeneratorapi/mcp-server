@@ -166,6 +166,21 @@ describe('scope enforcement over HTTP', () => {
     expect(mockAxios).not.toHaveBeenCalled();
   });
 
+  /** A client with a tool list from before update_operation sends its updates to call_operation. */
+  it('tells an update sent to call_operation to use update_operation, before asking for a permission', async () => {
+    process.env.MCP_SCOPE_ENFORCEMENT = 'enforce';
+    const token = 'user-a.client-1.templates~read';
+    const { url, sessionId } = await connect(token);
+
+    const response = await callTool(url, token, sessionId, 'call_operation', { id: 'update_template', arguments: { templateId: 7 } });
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('www-authenticate')).toBeNull();
+    expect(body).toContain('\\"update_template\\" changes stored data, so run it with update_operation.');
+    expect(mockAxios).not.toHaveBeenCalled();
+  });
+
   it('answers a run of an unknown operation with a tool error', async () => {
     process.env.MCP_SCOPE_ENFORCEMENT = 'enforce';
     const token = 'user-a.client-1.templates~read';

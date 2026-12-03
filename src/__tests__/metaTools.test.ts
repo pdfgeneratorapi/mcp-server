@@ -98,6 +98,11 @@ describe('the meta-tools', () => {
     expect(isRunTool(name)).toBe(true);
   });
 
+  /** A tool that takes arguments the client builds must name the API it calls, or link its reference. */
+  it.each([[READ_OPERATION], [CALL_OPERATION], [UPDATE_OPERATION], [DELETE_OPERATION]])('name the API that %s calls, and link its reference', (name) => {
+    expect(metaTools.get(name)?.description).toMatch(/^Runs an operation of the PDF Generator API v4 \(reference: https:\/\/docs\.pdfgeneratorapi\.com\/en\/v4\) that /);
+  });
+
   it.each([[READ_OPERATION], [CALL_OPERATION], [UPDATE_OPERATION], [DELETE_OPERATION]])('tell a client the tool for each kind of operation, in %s', (name) => {
     expect(metaTools.get(name)?.description).toContain('Each operation runs only with the tool for what it does, which search_operations names: read_operation if it only reads, call_operation if it creates something, update_operation if it changes something stored and delete_operation if it deletes something.');
   });
@@ -154,6 +159,12 @@ describe('search_operations', () => {
       'id | title | category | run with | tokens to describe',
       `add_watermark | Add Watermark to PDF | pdf | call_operation | ${describeTokens(operation('add_watermark'))}`,
     ].join('\n'));
+  });
+
+  it('names update_operation as the tool that runs an update', () => {
+    const lines = textOf(searchOperationsResult({ query: 'update template' }, all)).split('\n');
+
+    expect(lines).toContain(`update_template | Update Template | templates | update_operation | ${describeTokens(operation('update_template'))}`);
   });
 
   it('searches only the granted operations', () => {

@@ -74,6 +74,12 @@ const runInputSchema = {
 /** The keys a run tool takes. */
 const RUN_KEYS = Object.keys(runInputSchema.properties);
 
+/**
+ * The API a run tool calls, with its reference: a run tool takes arguments the client builds, and
+ * connector directories ask such a tool to name the API it calls.
+ */
+const API_REFERENCE = 'the PDF Generator API v4 (reference: https://docs.pdfgeneratorapi.com/en/v4)';
+
 /** How a client picks the run tool, as each run tool's description ends. */
 const WHICH_RUN_TOOL = `Each operation runs only with the tool for what it does, which ${SEARCH_OPERATIONS} names: ${READ_OPERATION} if it only reads, ${CALL_OPERATION} if it creates something, ${UPDATE_OPERATION} if it changes something stored and ${DELETE_OPERATION} if it deletes something.`;
 
@@ -117,25 +123,25 @@ export const metaTools: Map<string, MetaTool> = new Map([
   }],
   [READ_OPERATION, {
     name: READ_OPERATION,
-    description: `Runs an operation that only reads: one that lists or gets something, a schema, a preview, the service status, or a template builder tool that only reads. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. ${WHICH_RUN_TOOL}`,
+    description: `Runs an operation of ${API_REFERENCE} that only reads: one that lists or gets something, a schema, a preview, the service status, or a template builder tool that only reads. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. ${WHICH_RUN_TOOL}`,
     inputSchema: runInputSchema,
     annotations: { title: 'Run a Read-Only Operation', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }],
   [CALL_OPERATION, {
     name: CALL_OPERATION,
-    description: `Runs an operation that creates or generates something and changes nothing already stored: create a template, a workspace or a form, copy a template, import a PDF as a template or a form, generate a document, convert HTML or a URL to PDF, work on a PDF (watermark, encrypt, optimize, fill its form fields), create an e-invoice or a QR code, or make a link to a document, a form or an editor. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. Ask for a document as a link (output url or viewer) only when the user wants one: a link stores the document for 30 days. ${WHICH_RUN_TOOL}`,
+    description: `Runs an operation of ${API_REFERENCE} that creates or generates something and changes nothing already stored: create a template, a workspace or a form, copy a template, import a PDF as a template or a form, generate a document, convert HTML or a URL to PDF, work on a PDF (watermark, encrypt, optimize, fill its form fields), create an e-invoice or a QR code, or make a link to a document, a form or an editor. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. Ask for a document as a link (output url or viewer) only when the user wants one: a link stores the document for 30 days. ${WHICH_RUN_TOOL}`,
     inputSchema: runInputSchema,
     annotations: { title: 'Run a Create Operation', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }],
   [UPDATE_OPERATION, {
     name: UPDATE_OPERATION,
-    description: `Runs an operation that changes or replaces something stored: update a template or a form, where each field sent replaces the stored one, promote a template version to the one documents are generated from, or run a template builder tool that changes a template, which saves the change at once as a new template version. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. ${WHICH_RUN_TOOL}`,
+    description: `Runs an operation of ${API_REFERENCE} that changes or replaces something stored: update a template or a form, where each field sent replaces the stored one, promote a template version to the one documents are generated from, or run a template builder tool that changes a template, which saves the change at once as a new template version. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. ${WHICH_RUN_TOOL}`,
     inputSchema: runInputSchema,
     annotations: { title: 'Run an Update Operation', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   }],
   [DELETE_OPERATION, {
     name: DELETE_OPERATION,
-    description: `Runs an operation that deletes something: a template, a template version, a document, a workspace or a form. What it deletes cannot be restored, so make sure the user wants it gone. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. ${WHICH_RUN_TOOL}`,
+    description: `Runs an operation of ${API_REFERENCE} that deletes something: a template, a template version, a document, a workspace or a form. What it deletes cannot be restored, so make sure the user wants it gone. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. ${WHICH_RUN_TOOL}`,
     inputSchema: runInputSchema,
     annotations: { title: 'Run a Delete Operation', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
   }],
