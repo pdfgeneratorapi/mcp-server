@@ -37,10 +37,14 @@ Not yet recorded for the other clients.
 
 ### Tool approvals
 
-`read_operation` is hinted read-only, `call_operation` as a change that destroys nothing, and `delete_operation` as destructive. Whether a client asks before running one is up to the client.
+`read_operation` is hinted read-only, `call_operation` as a change that destroys nothing, and `update_operation` and `delete_operation` as destructive. Whether a client asks before running one is up to the client.
+
+These were recorded on 6.0.0, when `call_operation` also ran the updates and there was no `update_operation`:
 
 - **ChatGPT**, tested through Codex (2026-11-19): asks before every `call_operation` and `delete_operation`, showing the operation's ID and arguments, with **Allow once**, **Always allow** and **Deny**. It runs `read_operation` without asking.
 - **claude.ai** (2026-11-18), with **Auto** selected in the chat, ran `delete_operation` without asking.
+
+Not yet recorded for `update_operation`.
 
 ### Ended connections
 
@@ -56,7 +60,7 @@ The server keeps the API credential of a connection for a few minutes. If it sti
 
 **ChatGPT**: a chat started before the connector was added or reinstalled cannot use it; attach the connector to the chat or start a new one.
 
-ChatGPT keeps the tool list it fetched earlier, and Codex uses the same list for the app (2026-11-19). When the server's tools change, as they did in 6.0.0, the model keeps calling the old tools and every call is refused, until the app's tools are refreshed in ChatGPT's app settings, or the app is removed and added again. The refusal asks the model to tell the user so.
+ChatGPT keeps the tool list it fetched earlier, and Codex uses the same list for the app (2026-11-19). When the server's tools change, the model keeps calling the old tools until the app's tools are refreshed in ChatGPT's app settings, or the app is removed and added again. After 6.0.0 every call was refused that way. After 7.0.0 only the updates are, since the old list has every run tool but `update_operation`. The refusal asks the model to tell the user so.
 
 Codex runs several tool calls at once (2026-11-19). Some are then refused by the API, with `429` (it takes 2 requests a second) or `409` (a template takes one builder step at a time), and Codex runs them again.
 
