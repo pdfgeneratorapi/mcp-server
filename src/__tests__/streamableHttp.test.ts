@@ -105,7 +105,7 @@ describe('setupStreamableHttpServer', () => {
     });
 
     /** Someone who opens the server's own address, such as a directory reviewer, finds what it is and whom to contact. */
-    it('serves a landing page with the server URL, the docs, the privacy notice and support, and no scripts', async () => {
+    it('serves a landing page with the server URL, the docs, the privacy notice and support, and no scripts or outside resources', async () => {
       const body = await (await fetch(`${baseUrl}/`)).text();
 
       expect(body).toContain('<title>PDF Generator API MCP Server</title>');
@@ -114,7 +114,10 @@ describe('setupStreamableHttpServer', () => {
       expect(body).toContain('href="https://docs.pdfgeneratorapi.com/en/v4"');
       expect(body).toContain('href="https://pdfgeneratorapi.com/privacy-notice"');
       expect(body).toContain('href="mailto:support@pdfgeneratorapi.com"');
-      expect(body).not.toMatch(/<script|<form|<input/i);
+      expect(body).not.toMatch(/<(script|form|input|iframe|object|embed)\b/i);
+      expect(body).not.toMatch(/\son[a-z]+\s*=/i);
+      expect(body).not.toMatch(/javascript:/i);
+      expect(body).not.toMatch(/<(link|img)\b[^>]*\b(href|src)=["']?(https?:)?\/\//i);
     });
 
     it('should block directory traversal attempts', async () => {
