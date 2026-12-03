@@ -341,10 +341,11 @@ function isObject(value: unknown): value is JsonObject {
 
 /**
  * Whether a call asked for output base64 itself, rather than leaving the output to its default.
- * Validation fills in no default, so an output in the arguments is one the client sent.
+ * Every operation that takes an output takes it in its request body, and validation fills in no
+ * default, so an output there is one the client sent.
  */
 function asksForBase64(args: JsonObject): boolean {
-    return args.output === 'base64' || (isObject(args.requestBody) && args.requestBody.output === 'base64');
+    return isObject(args.requestBody) && args.requestBody.output === 'base64';
 }
 
 function isBase64(value: unknown): value is string {
@@ -462,18 +463,23 @@ function safeStringify(value: unknown): string {
 }
 
 /**
- * The file name a Content-Disposition gives: the percent-encoded filename*=UTF-8'' form decoded,
- * a plain filename= as it is, since a % in a document's name is the name's own.
+ * The file name a Content-Disposition gives: the RFC 5987 filename*=charset'language'name form,
+ * percent-decoded when its charset is UTF-8, and a plain filename= as it is, since a % in a
+ * document's name is the name's own.
  */
 function filenameOf(contentDisposition: unknown): string | null {
     const header = String(contentDisposition ?? '');
-    const encoded = /filename\*=UTF-8''([^";]+)/i.exec(header);
+    const encoded = /filename\*=([^']*)'[^']*'([^";]+)/i.exec(header);
 
     if (encoded) {
+        if (encoded[1].toLowerCase() !== 'utf-8') {
+            return encoded[2];
+        }
+
         try {
-            return decodeURIComponent(encoded[1]);
+            return decodeURIComponent(encoded[2]);
         } catch {
-            return encoded[1];
+            return encoded[2];
         }
     }
 

@@ -62,8 +62,8 @@ describe('the server instructions', () => {
   it('ask for a link only when the user wants one, and for base64 to pass a document to another operation', async () => {
     const instructions = (await connectedClient()).getInstructions() ?? '';
 
-    expect(instructions).toContain('Ask for a document as a link (output url or viewer) only when the user wants a link: a link stores the document for 30 days. A PDF or an image comes back as a file, not as text, unless output base64 is asked for: to pass a document to another operation, ask for it with output base64 and give that text to the other operation as its base64 file, not a link.');
-    expect(metaTools.get('call_operation')?.description).toContain('Ask for a document as a link (output url or viewer) only when the user wants one: a link stores the document for 30 days. To pass a document to another operation, ask for it with output base64, which comes back as text, and give that to the other operation as its base64 file.');
+    expect(instructions).toContain('Ask for a document as a link (output url or viewer) only when the user wants a link: a link stores the document for 30 days. A PDF or an image comes back as a file, not as text, unless output base64 is asked for: to pass a document to another operation, ask for it with output base64 and give the answer\'s response value to the other operation as its base64 file, not a link.');
+    expect(metaTools.get('call_operation')?.description).toContain('Ask for a document as a link (output url or viewer) only when the user wants one: a link stores the document for 30 days. To pass a document to another operation, ask for it with output base64, which comes back as text, and give its response value to the other operation as its base64 file.');
   });
 
   it('say that convert_pdf_to_image answers with the images as files', () => {

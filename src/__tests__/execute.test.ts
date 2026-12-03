@@ -245,6 +245,8 @@ describe('executeApiTool', () => {
     ['attachment; filename="INV%20001.pdf"', 'INV%20001.pdf'],
     ["attachment; filename*=UTF-8''Rechnung%20%C3%84.pdf", 'Rechnung Ä.pdf'],
     ["attachment; filename*=UTF-8''50%_off.pdf", '50%_off.pdf'],
+    ["attachment; filename*=UTF-8'de'Rechnung%20%C3%84.pdf", 'Rechnung Ä.pdf'],
+    ["attachment; filename*=ISO-8859-1''Report%20Q1.pdf", 'Report%20Q1.pdf'],
   ])('names a file from %s as %s, without failing', async (contentDisposition, filename) => {
     mockAxios.mockResolvedValue({ status: 201, headers: { 'content-type': 'application/pdf', 'content-disposition': contentDisposition }, data: toArrayBuffer(Buffer.from('%PDF-1.4')) });
 
@@ -254,7 +256,7 @@ describe('executeApiTool', () => {
     expect((result.content[0] as any).text).toBe(`API Response (Status: 201): application/pdf file "${filename}", 8 bytes`);
   });
 
-  it('shows the pages of a zip named with a bare % as images, for an operation that shows images', async () => {
+  it('shows a PNG named with a bare % as an image, for an operation that shows images', async () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIABQABNjN9GQAAAABJRElFTkSuQmCC', 'base64');
     mockAxios.mockResolvedValue({ status: 200, headers: { 'content-type': 'image/png', 'content-disposition': 'inline; filename="100% done.png"' }, data: toArrayBuffer(png) });
 
