@@ -11,7 +11,7 @@ The official [Model Context Protocol](https://modelcontextprotocol.io) (MCP) ser
    ```
 
 2. **Sign in** with your PDF Generator API account when the client opens the sign-in page, and choose the workspace and what the assistant may do.
-3. **Ask for a document**, for example *"Generate an invoice PDF for Northwind from my invoice template"* or *"Build a delivery note template with our logo and a packing list."*
+3. **Ask for a document**, for example *"Generate an invoice PDF for Northwind from my invoice template"*, *"Build a delivery note template with our logo and a packing list"* or *"Convert this HTML to an A4 PDF and add a DRAFT watermark."*
 
 The server is hosted: there is nothing to install and no API key or token to create. Each client's steps are under [Connect](#connect).
 
@@ -97,11 +97,11 @@ You get an email the first time an application connects to a workspace. To see o
 
 ## What it can do
 
-The server lists five tools and reaches every operation through them, so a client loads a few kilobytes of tool definitions instead of one tool per operation:
+The server lists six tools and reaches every operation through them, so a client loads a few kilobytes of tool definitions instead of one tool per operation:
 
 - `search_operations` finds the operations for a task, and shows each one's ID, the tool that runs it and how many tokens describing it costs.
 - `describe_operation` returns what the operations a client is about to run take, with example arguments.
-- `read_operation` runs an operation that only reads, `call_operation` one that creates or changes something, and `delete_operation` one that deletes something, so a client can ask before it changes anything, and again before it deletes.
+- `read_operation` runs an operation that only reads, `call_operation` one that creates or generates something, `update_operation` one that changes or replaces something stored, and `delete_operation` one that deletes something. Each runs that kind of operation and no other, and is hinted so: `read_operation` read-only, `update_operation` and `delete_operation` destructive. A client can then run reads without asking, and ask before anything stored is changed or deleted.
 
 The operations:
 
@@ -118,9 +118,13 @@ It also offers three prompts: `generate-pdf`, `convert-to-pdf` and `create-einvo
 
 The server speaks MCP protocol revision 2026-07-28, which needs no session, and still serves clients that open with the 2025-era `initialize` handshake.
 
+## Upgrading from 6.x
+
+Version 7 adds `update_operation`, and each run tool runs one kind of operation only. `update_template`, `update_form`, `promote_template_version` and a `run_builder_tool` run that changes a template now run with `update_operation` instead of `call_operation`, and an operation that only reads runs with `read_operation` only. A run sent to the wrong tool is refused with an error naming the tool to use. A client that keeps the tool list it fetched before the upgrade, as ChatGPT does for an app, has no `update_operation` until this server's tools are refreshed in it, or the server is removed and added again; until then the refusal asks the model to tell the user so.
+
 ## Upgrading from 5.x
 
-Version 6 lists five tools instead of one per operation. A client that called an operation as a tool, such as `get_templates`, now runs it with `read_operation`, with `call_operation` if it creates or changes something, or with `delete_operation` if it deletes something, after `describe_operation` shows its arguments. The operations take the same arguments and return the same results. A client that keeps the tool list it fetched before the upgrade, as ChatGPT does for an app, has none of the five tools until this server's tools are refreshed in it (in ChatGPT, refresh the app), or the server is removed and added again; until then every call is refused with a message saying so. The per-request log line names a call's operation in `operation`, whether it ran or was refused; an operation called as a tool is logged with the refusal `operation_as_tool`.
+Version 6 lists five tools instead of one per operation. A client that called an operation as a tool, such as `get_templates`, now runs it with `read_operation`, with `call_operation` if it creates or changes something, or with `delete_operation` if it deletes something, after `describe_operation` shows its arguments. From version 7, one that changes something stored runs with `update_operation` instead (see [Upgrading from 6.x](#upgrading-from-6x)). The operations take the same arguments and return the same results. A client that keeps the tool list it fetched before the upgrade, as ChatGPT does for an app, has none of the five tools until this server's tools are refreshed in it (in ChatGPT, refresh the app), or the server is removed and added again; until then every call is refused with a message saying so. The per-request log line names a call's operation in `operation`, whether it ran or was refused; an operation called as a tool is logged with the refusal `operation_as_tool`.
 
 ## Upgrading from 4.x
 
@@ -140,7 +144,7 @@ npm test
 
 ### stdio (local development)
 
-stdio mode has no sign-in. For local development it can call the API with a fixed token you create from your workspace's API credentials ([creating a JWT](https://docs.pdfgeneratorapi.com/v4#section/Authentication/Creating-a-JWT)):
+stdio mode has no sign-in. For local development it can call the API with a fixed token you create from your workspace's API credentials ([creating a JWT](https://docs.pdfgeneratorapi.com/en/v4#section/Authentication/Creating-a-JWT)):
 
 ```bash
 MCP_DEV_API_TOKEN="your-v4-jwt" npm run start:stdio
@@ -204,5 +208,5 @@ Custom patches may need to be re-applied after regeneration.
 
 - [PDF Generator API MCP server](https://pdfgeneratorapi.com/integrations/mcp-server-pdf-generator-api)
 - [AI template builder](https://pdfgeneratorapi.com/ai-template-builder)
-- [PDF Generator API documentation](https://docs.pdfgeneratorapi.com/v4)
+- [PDF Generator API documentation](https://docs.pdfgeneratorapi.com/en/v4)
 - [MCP documentation](https://modelcontextprotocol.io)

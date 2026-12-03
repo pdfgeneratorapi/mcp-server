@@ -231,7 +231,7 @@ describe('request telemetry', () => {
     const argument = 'Quarterly invoice for a customer';
     const { url, sessionId } = await connect(token);
 
-    await callTool(url, token, sessionId, 'call_operation', {
+    await callTool(url, token, sessionId, 'update_operation', {
       id: 'update_template',
       arguments: { templateId: 1, requestBody: { name: argument } },
     });
@@ -247,10 +247,10 @@ describe('request telemetry', () => {
     const token = 'user-7.client-1.templates~read';
     const { url, sessionId } = await connect(token);
 
-    await callTool(url, token, sessionId, 'call_operation', { id: 'run_builder_tool', arguments: { template_id: 1, tool: 'remove_page' } });
+    await callTool(url, token, sessionId, 'update_operation', { id: 'run_builder_tool', arguments: { template_id: 1, tool: 'remove_page' } });
 
     expect(requestLines().filter(line => line.method === 'tools/call')).toEqual([expect.objectContaining({
-      tool: 'call_operation',
+      tool: 'update_operation',
       operation: 'run_builder_tool',
       builder_tool: 'remove_page',
       status: 403,
@@ -268,10 +268,10 @@ describe('request telemetry', () => {
     const argument = 'Quarterly invoice for a customer';
     const { url, sessionId } = await connect(token);
 
-    await callTool(url, token, sessionId, 'call_operation', { id: 'run_builder_tool', arguments: { template_id: 1, tool: argument } });
+    await callTool(url, token, sessionId, 'update_operation', { id: 'run_builder_tool', arguments: { template_id: 1, tool: argument } });
 
     const call = requestLines().find(line => line.method === 'tools/call');
-    expect(call).toEqual(expect.objectContaining({ tool: 'call_operation', operation: 'run_builder_tool' }));
+    expect(call).toEqual(expect.objectContaining({ tool: 'update_operation', operation: 'run_builder_tool' }));
     expect(call).not.toHaveProperty('builder_tool');
     expect(output.filter(line => line.includes(REQUEST_MESSAGE)).join('\n')).not.toContain(argument);
   });
@@ -363,18 +363,18 @@ describe('request telemetry', () => {
     expect(output.filter(line => line.includes(REQUEST_MESSAGE)).join('\n')).not.toContain(search);
   });
 
-  it('names the builder tool of a builder run made through call_operation', async () => {
+  it('names the builder tool of a builder run made through update_operation', async () => {
     mockAxios.mockResolvedValue({ status: 200, headers: { 'content-type': 'application/json' }, data: Buffer.from('{"response":{"status":"ok"}}') });
     const token = 'user-7.client-1.templates~write';
     const { url, sessionId } = await connect(token);
 
-    await callTool(url, token, sessionId, 'call_operation', {
+    await callTool(url, token, sessionId, 'update_operation', {
       id: 'run_builder_tool',
       arguments: { template_id: 1, tool: 'add_component' },
     });
 
     expect(requestLines().filter(line => line.method === 'tools/call')).toEqual([expect.objectContaining({
-      tool: 'call_operation',
+      tool: 'update_operation',
       operation: 'run_builder_tool',
       builder_tool: 'add_component',
       outcome: 'ok',
