@@ -98,6 +98,16 @@ describe('the meta-tools', () => {
     expect(isRunTool(name)).toBe(true);
   });
 
+  /**
+   * update_template keeps the fields it is not sent, but update_form replaces the whole form, so
+   * a model reading only update_operation must not take one for the other.
+   */
+  it('tell a client that a template update keeps the fields left out, and a form update replaces the whole form', () => {
+    expect(metaTools.get(UPDATE_OPERATION)?.description).toContain(
+      'update a template, where each field sent replaces the stored one and a field left out keeps its stored value; replace the whole configuration of a form, so send all of it;',
+    );
+  });
+
   /** A tool that takes arguments the client builds must name the API it calls, or link its reference. */
   it.each([[READ_OPERATION], [CALL_OPERATION], [UPDATE_OPERATION], [DELETE_OPERATION]])('name the API that %s calls, and link its reference', (name) => {
     expect(metaTools.get(name)?.description).toMatch(/^Runs an operation of the PDF Generator API v4 \(reference: https:\/\/docs\.pdfgeneratorapi\.com\/en\/v4\) that /);
@@ -374,12 +384,7 @@ describe('resolveRun', () => {
    * A tool that ran both safe and unsafe operations would be refused by a connector directory,
    * and its hints would be wrong for some of its runs: each one runs its own level only.
    */
-  const RUN_TOOLS: [string, string][] = [
-    [READ_OPERATION, 'read'],
-    [CALL_OPERATION, 'create'],
-    [UPDATE_OPERATION, 'update'],
-    [DELETE_OPERATION, 'delete'],
-  ];
+  const RUN_TOOLS = [READ_OPERATION, CALL_OPERATION, UPDATE_OPERATION, DELETE_OPERATION];
   const LEVEL_EXAMPLES: [string, string][] = [
     ['get_templates', 'read_operation'],
     ['preview_template', 'read_operation'],
@@ -391,7 +396,7 @@ describe('resolveRun', () => {
     ['delete_workspace', 'delete_operation'],
   ];
 
-  it.each(RUN_TOOLS.flatMap(([tool]) => LEVEL_EXAMPLES
+  it.each(RUN_TOOLS.flatMap(tool => LEVEL_EXAMPLES
     .filter(([, runTool]) => runTool !== tool)
     .map(([id, runTool]) => [tool, id, runTool])))('%s refuses %s, which runs with %s', (tool, id, runTool) => {
     const run = resolveRun(tool, { id });

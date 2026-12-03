@@ -135,7 +135,7 @@ export const metaTools: Map<string, MetaTool> = new Map([
   }],
   [UPDATE_OPERATION, {
     name: UPDATE_OPERATION,
-    description: `Runs an operation of ${API_REFERENCE} that changes or replaces something stored: update a template or a form, where each field sent replaces the stored one, promote a template version to the one documents are generated from, or run a template builder tool that changes a template, which saves the change at once as a new template version. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. ${WHICH_RUN_TOOL}`,
+    description: `Runs an operation of ${API_REFERENCE} that changes or replaces something stored: update a template, where each field sent replaces the stored one and a field left out keeps its stored value; replace the whole configuration of a form, so send all of it; promote a template version to the one documents are generated from; or run a template builder tool that changes a template, which saves the change at once as a new template version. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. ${WHICH_RUN_TOOL}`,
     inputSchema: runInputSchema,
     annotations: { title: 'Run an Update Operation', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   }],
