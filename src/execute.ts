@@ -170,13 +170,15 @@ export async function executeApiTool(
   } catch (error: unknown) {
     // Handle errors during execution
     let errorMessage: string;
+    let loggedMessage: string | undefined;
 
     // Format Axios errors specially
     if (axios.isAxiosError(error)) {
         if (error.response) {
             onUpstreamStatus?.(error.response.status);
         }
-        errorMessage = formatApiError(error);
+        errorMessage = formatApiError(error, MAX_ERROR_BODY_LENGTH);
+        loggedMessage = formatApiError(error, LOGGED_ERROR_BODY_LENGTH);
     }
     // Handle standard errors
     else if (error instanceof Error) { 
@@ -187,7 +189,7 @@ export async function executeApiTool(
         errorMessage = 'Unexpected error: ' + String(error); 
     }
     
-    log.error(`Error during execution of tool '${toolName}':`, errorMessage);
+    log.error(`Error during execution of tool '${toolName}':`, loggedMessage ?? errorMessage);
     
     // Return error message to client
     return { content: [{ type: "text", text: errorMessage }], isError: true };
@@ -356,12 +358,19 @@ async function authenticated(config: AxiosRequestConfig, upstreamAuth?: Upstream
 const MAX_ERROR_BODY_LENGTH = 2000;
 
 /**
+ * The most of an API error body the server's own log keeps: the logs never hold tool results,
+ * which can carry customer data.
+ */
+const LOGGED_ERROR_BODY_LENGTH = 200;
+
+/**
  * Formats API errors for better readability
  *
  * @param error Axios error
+ * @param maxBodyLength The most characters of the response body to keep
  * @returns Formatted error message
  */
-function formatApiError(error: AxiosError): string {
+function formatApiError(error: AxiosError, maxBodyLength: number): string {
     let message = 'API request failed.';
     if (error.response) {
         message = `API Error: Status ${error.response.status} (${error.response.statusText || 'Status text not available'}). `;
@@ -369,12 +378,12 @@ function formatApiError(error: AxiosError): string {
         const bytes = toBuffer(rawData);
         const responseData = bytes === null ? rawData : bytes.toString('utf8');
         if (typeof responseData === 'string') {
-            message += `Response: ${responseData.substring(0, MAX_ERROR_BODY_LENGTH)}${responseData.length > MAX_ERROR_BODY_LENGTH ? '...' : ''}`;
+            message += `Response: ${responseData.substring(0, maxBodyLength)}${responseData.length > maxBodyLength ? '...' : ''}`;
         }
         else if (responseData) {
             try {
                 const jsonString = JSON.stringify(responseData);
-                message += `Response: ${jsonString.substring(0, MAX_ERROR_BODY_LENGTH)}${jsonString.length > MAX_ERROR_BODY_LENGTH ? '...' : ''}`;
+                message += `Response: ${jsonString.substring(0, maxBodyLength)}${jsonString.length > maxBodyLength ? '...' : ''}`;
             } catch { 
                 message += 'Response: [Could not serialize data]'; 
             } 

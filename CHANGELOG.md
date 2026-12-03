@@ -9,7 +9,7 @@
 
 ### Fixed
 
-- An API error reaches the client with up to 2000 characters of its body, up from 200, so a validation error that lists several fields arrives with every field and its message, rather than cut off after the first.
+- An API error reaches the client with up to 2000 characters of its body, up from 200, so a validation error that lists several fields arrives with its message and the field errors that fit, about 20, rather than cut off after the first. The server's own log still keeps the first 200 characters.
 
 ## 6.0.0 — 2026-11-25
 

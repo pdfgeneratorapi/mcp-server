@@ -553,6 +553,37 @@ describe('executeApiTool', () => {
     expect(result.isError).toBe(true);
   });
 
+  it('returns an error body of exactly 2000 characters whole, with no mark that it was cut', async () => {
+    const error = new Error('Request failed') as any;
+    error.isAxiosError = true;
+    error.response = { status: 400, statusText: 'Bad Request', data: 'x'.repeat(2000) };
+    mockAxios.mockRejectedValue(error);
+
+    const result = await executeApiTool('testTool', makeTool(), {});
+
+    expect((result.content[0] as any).text).toBe(`API Error: Status 400 (Bad Request). Response: ${'x'.repeat(2000)}`);
+  });
+
+  /** The server's own logs never hold tool results, which can carry customer data, so they keep the short excerpt. */
+  it('logs only the first 200 characters of an error body, while the client gets up to 2000', async () => {
+    const errorLog = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const error = new Error('Request failed') as any;
+    error.isAxiosError = true;
+    error.response = { status: 422, statusText: 'Unprocessable Entity', data: 'y'.repeat(2001) };
+    mockAxios.mockRejectedValue(error);
+
+    try {
+      const result = await executeApiTool('testTool', makeTool(), {});
+      const logged = errorLog.mock.calls.map(call => call.join(' ')).join('\n');
+
+      expect((result.content[0] as any).text).toBe(`API Error: Status 422 (Unprocessable Entity). Response: ${'y'.repeat(2000)}...`);
+      expect(logged).toContain(`API Error: Status 422 (Unprocessable Entity). Response: ${'y'.repeat(200)}...`);
+      expect(logged).not.toContain('y'.repeat(201));
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
   it('should handle axios network error without error code', async () => {
     const error = new Error('Network error') as any;
     error.isAxiosError = true;
