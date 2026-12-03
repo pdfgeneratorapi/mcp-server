@@ -4,7 +4,7 @@
  */
 import type { McpToolDefinition } from './types.js';
 import { catalogue } from './catalogue.js';
-import { toolAnnotations } from './annotations.js';
+import { toolAnnotations, type ToolAnnotations } from './annotations.js';
 import { requiredScope } from './auth/scopes.js';
 
 /**
@@ -14,9 +14,19 @@ import { requiredScope } from './auth/scopes.js';
 export const CATEGORIES = ['templates', 'documents', 'workspaces', 'forms', 'pdf', 'einvoice', 'status'] as const;
 export type OperationCategory = typeof CATEGORIES[number];
 
-/** What an operation does, from least to most: it reads, it changes something, or it deletes. */
-export const LEVELS = ['read', 'write', 'delete'] as const;
+/**
+ * What an operation does: it only reads; it creates something, such as a template or a document,
+ * and changes nothing stored; it changes or replaces something stored; or it deletes. Each level
+ * has its own run tool.
+ */
+export const LEVELS = ['read', 'create', 'update', 'delete'] as const;
 export type OperationLevel = typeof LEVELS[number];
+
+/**
+ * The operations that change or replace something stored rather than add to it. Their annotations
+ * are neither read-only nor destructive, the same as those of the operations that create.
+ */
+const UPDATES = new Set(['update_template', 'update_form', 'promote_template_version', 'run_builder_tool']);
 
 export const DEFAULT_SEARCH_LIMIT = 10;
 export const MAX_SEARCH_LIMIT = 25;
@@ -169,6 +179,18 @@ function categoryOf(id: string): OperationCategory {
   return category as OperationCategory;
 }
 
+function levelOf(id: string, annotations: ToolAnnotations): OperationLevel {
+  if (annotations.readOnlyHint === true) {
+    return 'read';
+  }
+
+  if (annotations.destructiveHint === true) {
+    return 'delete';
+  }
+
+  return UPDATES.has(id) ? 'update' : 'create';
+}
+
 function toOperation(definition: McpToolDefinition): Operation {
   const annotations = toolAnnotations[definition.name];
 
@@ -180,7 +202,7 @@ function toOperation(definition: McpToolDefinition): Operation {
     id: definition.name,
     category: categoryOf(definition.name),
     title: annotations.title,
-    level: annotations.readOnlyHint === true ? 'read' : annotations.destructiveHint === true ? 'delete' : 'write',
+    level: levelOf(definition.name, annotations),
     definition,
   };
 }

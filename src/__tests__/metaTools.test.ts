@@ -12,6 +12,7 @@ const {
   DESCRIBE_OPERATION,
   READ_OPERATION,
   SEARCH_OPERATIONS,
+  UPDATE_OPERATION,
   describeOperationsResult,
   describeTokens,
   exampleArguments,
@@ -36,6 +37,7 @@ const { InMemoryTransport } = await import('@modelcontextprotocol/server');
 const all = [...operations.values()];
 const operation = (id: string) => operations.get(id)!;
 const textOf = (result: { content: unknown[] }) => (result.content[0] as { text: string }).text;
+const UPDATE_NOT_LISTED = 'If update_operation is not among your tools, your list of this server\'s tools is out of date: ask the user to refresh this server\'s tools in their client, or to remove the server and add it again.';
 
 beforeEach(() => {
   mockAxios.mockReset();
@@ -51,38 +53,56 @@ async function connectedClient() {
 }
 
 describe('the meta-tools', () => {
-  it('are the five tools that search, describe and run operations', () => {
-    expect([...metaTools.keys()]).toEqual([SEARCH_OPERATIONS, DESCRIBE_OPERATION, READ_OPERATION, CALL_OPERATION, DELETE_OPERATION]);
+  it('are the six tools that search, describe and run operations', () => {
+    expect([...metaTools.keys()]).toEqual([SEARCH_OPERATIONS, DESCRIBE_OPERATION, READ_OPERATION, CALL_OPERATION, UPDATE_OPERATION, DELETE_OPERATION]);
   });
 
   /**
-   * Clients skip the confirmation for read-only tools and ask before destructive ones, so a user
-   * who always allows call_operation is still asked before anything is deleted.
+   * Clients skip the confirmation for read-only tools and may ask before destructive ones, so a
+   * user who always allows call_operation is still asked before anything stored is changed or
+   * deleted.
    */
-  it('hint that call_operation changes, and only delete_operation destroys', () => {
+  it('hint that call_operation creates, and update_operation and delete_operation destroy', () => {
     expect(metaTools.get(SEARCH_OPERATIONS)!.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     expect(metaTools.get(DESCRIBE_OPERATION)!.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     expect(metaTools.get(READ_OPERATION)!.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     expect(metaTools.get(CALL_OPERATION)!.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(metaTools.get(UPDATE_OPERATION)!.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     expect(metaTools.get(DELETE_OPERATION)!.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
   });
 
-  /** A client may retry an idempotent tool, and a run tool also runs what is below its level, such as generating a document. */
-  it('hint that no run tool is idempotent but read_operation', () => {
+  it('give every tool a title', () => {
+    expect([...metaTools.values()].map(tool => tool.annotations.title)).toEqual([
+      'Search Operations',
+      'Describe Operations',
+      'Run a Read-Only Operation',
+      'Run a Create Operation',
+      'Run an Update Operation',
+      'Run a Delete Operation',
+    ]);
+  });
+
+  /** A client may retry an idempotent tool: a delete deletes nothing more the second time, but a create creates again. */
+  it('hint that read_operation and delete_operation are idempotent', () => {
     expect(metaTools.get(READ_OPERATION)!.annotations.idempotentHint).toBe(true);
     expect(metaTools.get(CALL_OPERATION)!.annotations.idempotentHint).toBe(false);
-    expect(metaTools.get(DELETE_OPERATION)!.annotations.idempotentHint).toBe(false);
+    expect(metaTools.get(UPDATE_OPERATION)!.annotations.idempotentHint).toBe(false);
+    expect(metaTools.get(DELETE_OPERATION)!.annotations.idempotentHint).toBe(true);
   });
 
   it.each([['constructor'], ['toString'], ['__proto__'], ['hasOwnProperty'], ['search_operations'], ['get_templates']])('does not take %s for a run tool', (name) => {
     expect(isRunTool(name)).toBe(false);
   });
 
-  it.each([[READ_OPERATION], [CALL_OPERATION], [DELETE_OPERATION]])('takes %s for a run tool', (name) => {
+  it.each([[READ_OPERATION], [CALL_OPERATION], [UPDATE_OPERATION], [DELETE_OPERATION]])('takes %s for a run tool', (name) => {
     expect(isRunTool(name)).toBe(true);
   });
 
-  it.each([[READ_OPERATION], [CALL_OPERATION], [DELETE_OPERATION]])('tell a client to give every argument inside arguments, in %s and its arguments field', (name) => {
+  it.each([[READ_OPERATION], [CALL_OPERATION], [UPDATE_OPERATION], [DELETE_OPERATION]])('tell a client the tool for each kind of operation, in %s', (name) => {
+    expect(metaTools.get(name)?.description).toContain('Each operation runs only with the tool for what it does, which search_operations names: read_operation if it only reads, call_operation if it creates something, update_operation if it changes something stored and delete_operation if it deletes something.');
+  });
+
+  it.each([[READ_OPERATION], [CALL_OPERATION], [UPDATE_OPERATION], [DELETE_OPERATION]])('tell a client to give every argument inside arguments, in %s and its arguments field', (name) => {
     const tool = metaTools.get(name);
 
     expect(tool?.description).toContain("Give the operation's ID, and every argument it takes inside arguments, as describe_operation shows them.");
@@ -95,7 +115,9 @@ describe('the meta-tools', () => {
     expect(runToolOf(operation('preview_template'))).toBe('read_operation');
     expect(runToolOf(operation('delete_template'))).toBe('delete_operation');
     expect(runToolOf(operation('convert_html_to_pdf'))).toBe('call_operation');
-    expect(runToolOf(operation('run_builder_tool'))).toBe('call_operation, or read_operation for a call that only reads');
+    expect(runToolOf(operation('update_template'))).toBe('update_operation');
+    expect(runToolOf(operation('promote_template_version'))).toBe('update_operation');
+    expect(runToolOf(operation('run_builder_tool'))).toBe('update_operation, or read_operation for a call that only reads');
   });
 });
 
@@ -295,8 +317,12 @@ describe('resolveRun', () => {
   it.each([
     [READ_OPERATION, { id: 'delete_template' }, 'wrong_run_tool', '"delete_template" deletes data, so run it with delete_operation.'],
     [CALL_OPERATION, { id: 'delete_template' }, 'wrong_run_tool', '"delete_template" deletes data, so run it with delete_operation.'],
-    [READ_OPERATION, { id: 'update_template' }, 'wrong_run_tool', '"update_template" changes data, so run it with call_operation.'],
-    [READ_OPERATION, { id: 'run_builder_tool', arguments: { template_id: 7, tool: 'add_component' } }, 'wrong_run_tool', '"run_builder_tool" changes data, so run it with call_operation.'],
+    [CALL_OPERATION, { id: 'get_templates' }, 'wrong_run_tool', '"get_templates" only reads, so run it with read_operation.'],
+    [DELETE_OPERATION, { id: 'generate_document' }, 'wrong_run_tool', '"generate_document" creates something, so run it with call_operation.'],
+    [READ_OPERATION, { id: 'update_template' }, 'wrong_run_tool', `"update_template" changes stored data, so run it with update_operation. ${UPDATE_NOT_LISTED}`],
+    [CALL_OPERATION, { id: 'update_template' }, 'wrong_run_tool', `"update_template" changes stored data, so run it with update_operation. ${UPDATE_NOT_LISTED}`],
+    [READ_OPERATION, { id: 'run_builder_tool', arguments: { template_id: 7, tool: 'add_component' } }, 'wrong_run_tool', `"run_builder_tool" changes stored data, so run it with update_operation. ${UPDATE_NOT_LISTED}`],
+    [UPDATE_OPERATION, { id: 'run_builder_tool', arguments: { template_id: 7, tool: 'list_pages' } }, 'wrong_run_tool', '"run_builder_tool" only reads, so run it with read_operation.'],
     [CALL_OPERATION, { id: 'make_coffee' }, 'unknown_operation', 'There is no operation "make_coffee". Find one with search_operations.'],
     [CALL_OPERATION, {}, 'invalid_arguments', 'Give the ID of an operation, from search_operations.'],
     [CALL_OPERATION, { id: '' }, 'invalid_arguments', 'Give the ID of an operation, from search_operations.'],
@@ -317,29 +343,56 @@ describe('resolveRun', () => {
       .toEqual({ operation: operation('get_templates'), args: { search: 'invoice' } });
   });
 
-  it('runs a builder tool that only reads with read_operation, and one that changes the template with call_operation', () => {
+  it('runs a builder tool that only reads with read_operation, and one that changes the template with update_operation', () => {
     expect(resolveRun(READ_OPERATION, { id: 'run_builder_tool', arguments: { template_id: 7, tool: 'list_pages' } }))
       .toMatchObject({ operation: operation('run_builder_tool') });
-    expect(resolveRun(CALL_OPERATION, { id: 'run_builder_tool', arguments: { template_id: 7, tool: 'add_component' } }))
+    expect(resolveRun(UPDATE_OPERATION, { id: 'run_builder_tool', arguments: { template_id: 7, tool: 'add_component' } }))
       .toMatchObject({ operation: operation('run_builder_tool') });
   });
 
-  it('runs anything through delete_operation, which clients ask about the most', () => {
-    expect(resolveRun(DELETE_OPERATION, { id: 'get_templates' })).toMatchObject({ operation: operation('get_templates') });
-    expect(resolveRun(DELETE_OPERATION, { id: 'update_template', arguments: { templateId: 7 } })).toMatchObject({ operation: operation('update_template') });
+  it.each([
+    [READ_OPERATION, 'get_templates'],
+    [CALL_OPERATION, 'generate_document'],
+    [UPDATE_OPERATION, 'update_template'],
+    [DELETE_OPERATION, 'delete_template'],
+  ])('runs with %s an operation of its own level, %s', (tool, id) => {
+    expect(resolveRun(tool, { id })).toEqual({ operation: operation(id), args: {} });
   });
 
-  /** Running a read through a tool clients ask about protects nothing, so it is not refused. */
-  it('runs what only reads through call_operation too', () => {
-    expect(resolveRun(CALL_OPERATION, { id: 'get_templates' })).toEqual({ operation: operation('get_templates'), args: {} });
-    expect(resolveRun(CALL_OPERATION, { id: 'run_builder_tool', arguments: { template_id: 7, tool: 'list_pages' } }))
-      .toMatchObject({ operation: operation('run_builder_tool') });
+  /**
+   * A tool that ran both safe and unsafe operations would be refused by a connector directory,
+   * and its hints would be wrong for some of its runs: each one runs its own level only.
+   */
+  const RUN_TOOLS: [string, string][] = [
+    [READ_OPERATION, 'read'],
+    [CALL_OPERATION, 'create'],
+    [UPDATE_OPERATION, 'update'],
+    [DELETE_OPERATION, 'delete'],
+  ];
+  const LEVEL_EXAMPLES: [string, string][] = [
+    ['get_templates', 'read_operation'],
+    ['preview_template', 'read_operation'],
+    ['generate_document', 'call_operation'],
+    ['copy_template', 'call_operation'],
+    ['update_template', 'update_operation'],
+    ['promote_template_version', 'update_operation'],
+    ['delete_template', 'delete_operation'],
+    ['delete_workspace', 'delete_operation'],
+  ];
+
+  it.each(RUN_TOOLS.flatMap(([tool]) => LEVEL_EXAMPLES
+    .filter(([, runTool]) => runTool !== tool)
+    .map(([id, runTool]) => [tool, id, runTool])))('%s refuses %s, which runs with %s', (tool, id, runTool) => {
+    const run = resolveRun(tool, { id });
+
+    expect(run).toMatchObject({ refusal: 'wrong_run_tool' });
+    expect((run as { message: string }).message).toContain(`so run it with ${runTool}.`);
   });
 });
 
 describe('scopedCallOf', () => {
   it('checks the operation a run names, with its arguments', () => {
-    expect(scopedCallOf(CALL_OPERATION, { id: 'run_builder_tool', arguments: { template_id: 7, tool: 'add_component' } }))
+    expect(scopedCallOf(UPDATE_OPERATION, { id: 'run_builder_tool', arguments: { template_id: 7, tool: 'add_component' } }))
       .toEqual({ name: 'run_builder_tool', args: { template_id: 7, tool: 'add_component' } });
   });
 
@@ -349,8 +402,11 @@ describe('scopedCallOf', () => {
     ['delete_template', { templateId: 7 }],
     [READ_OPERATION, { id: 'delete_template' }],
     [CALL_OPERATION, { id: 'delete_template' }],
+    [CALL_OPERATION, { id: 'get_templates' }],
+    [CALL_OPERATION, { id: 'run_builder_tool', arguments: { template_id: 7, tool: 'add_component' } }],
+    [DELETE_OPERATION, { id: 'update_template', arguments: { templateId: 7 } }],
     [CALL_OPERATION, { id: 'make_coffee' }],
-    [CALL_OPERATION, { id: 'run_builder_tool', template_id: 7, tool: 'add_component' }],
+    [UPDATE_OPERATION, { id: 'run_builder_tool', template_id: 7, tool: 'add_component' }],
   ])('checks nothing for %s %j, which runs no operation', (tool, args) => {
     expect(scopedCallOf(tool, args)).toBeNull();
   });
@@ -464,10 +520,11 @@ describe('exampleArguments', () => {
 });
 
 describe('the server', () => {
-  it('lists the five meta-tools, and no operation as a tool of its own', async () => {
+  it('lists the six meta-tools, and no operation as a tool of its own', async () => {
     const { tools } = await (await connectedClient()).listTools();
 
-    expect(tools.map(tool => tool.name)).toEqual([SEARCH_OPERATIONS, DESCRIBE_OPERATION, READ_OPERATION, CALL_OPERATION, DELETE_OPERATION]);
+    expect(tools.map(tool => tool.name)).toEqual([SEARCH_OPERATIONS, DESCRIBE_OPERATION, READ_OPERATION, CALL_OPERATION, UPDATE_OPERATION, DELETE_OPERATION]);
+    expect(tools.find(tool => tool.name === UPDATE_OPERATION)?.annotations).toMatchObject({ title: 'Run an Update Operation', readOnlyHint: false, destructiveHint: true });
     expect(tools.find(tool => tool.name === DELETE_OPERATION)?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
   });
 
@@ -504,6 +561,16 @@ describe('the server', () => {
     expect(mockAxios).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', url: `${API_BASE_URL}/templates/7/copy` }));
   });
 
+  it('runs an operation through update_operation', async () => {
+    mockAxios.mockResolvedValue({ status: 200, headers: { 'content-type': 'application/json' }, data: Buffer.from('{}') });
+    const client = await connectedClient();
+
+    const result = await client.callTool({ name: UPDATE_OPERATION, arguments: { id: 'promote_template_version', arguments: { templateId: 7, templateVersion: 3 } } });
+
+    expect(result.isError).toBeFalsy();
+    expect(mockAxios).toHaveBeenCalledWith(expect.objectContaining({ method: 'PUT', url: `${API_BASE_URL}/templates/7/versions/3/promote` }));
+  });
+
   it('runs an operation through delete_operation', async () => {
     mockAxios.mockResolvedValue({ status: 200, headers: { 'content-type': 'application/json' }, data: Buffer.from('{}') });
     const client = await connectedClient();
@@ -529,12 +596,12 @@ describe('the server', () => {
     const read = await client.callTool({ name: 'get_templates', arguments: {} });
     const call = await client.callTool({ name: 'delete_template', arguments: { templateId: 7 } });
     const builder = await client.callTool({ name: 'run_builder_tool', arguments: { template_id: 7, tool: 'list_pages' } });
-    const staleList = 'If search_operations, describe_operation, read_operation, call_operation and delete_operation are not among your tools, your list of this server\'s tools is out of date: ask the user to refresh this server\'s tools in their client, or to remove the server and add it again.';
+    const staleList = 'If search_operations, describe_operation, read_operation, call_operation, update_operation and delete_operation are not among your tools, your list of this server\'s tools is out of date: ask the user to refresh this server\'s tools in their client, or to remove the server and add it again.';
 
     expect(read.isError).toBe(true);
     expect(textOf(read as any)).toBe(`Error: There is no tool "get_templates": it is an operation. ${staleList} Otherwise, run it with read_operation, with the arguments describe_operation shows for it.`);
     expect(textOf(call as any)).toBe(`Error: There is no tool "delete_template": it is an operation. ${staleList} Otherwise, run it with delete_operation, with the arguments describe_operation shows for it.`);
-    expect(textOf(builder as any)).toBe(`Error: There is no tool "run_builder_tool": it is an operation. ${staleList} Otherwise, run it with call_operation, or read_operation for a call that only reads, with the arguments describe_operation shows for it.`);
+    expect(textOf(builder as any)).toBe(`Error: There is no tool "run_builder_tool": it is an operation. ${staleList} Otherwise, run it with update_operation, or read_operation for a call that only reads, with the arguments describe_operation shows for it.`);
     expect(mockAxios).not.toHaveBeenCalled();
   });
 
@@ -568,6 +635,17 @@ describe('the server', () => {
 
     expect(result.isError).toBe(true);
     expect(textOf(result as any)).toBe('Error: "delete_template" deletes data, so run it with delete_operation.');
+    expect(mockAxios).not.toHaveBeenCalled();
+  });
+
+  /** A client that kept the tool list of a version before update_operation sends updates to call_operation. */
+  it('tells a client that sends an update to call_operation to run it with update_operation, or to have its tool list refreshed', async () => {
+    const client = await connectedClient();
+
+    const result = await client.callTool({ name: CALL_OPERATION, arguments: { id: 'update_template', arguments: { templateId: 7, requestBody: { name: 'Invoice' } } } });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result as any)).toBe(`Error: "update_template" changes stored data, so run it with update_operation. ${UPDATE_NOT_LISTED}`);
     expect(mockAxios).not.toHaveBeenCalled();
   });
 });

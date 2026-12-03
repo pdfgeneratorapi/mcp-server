@@ -12,7 +12,6 @@ import {
   DEFAULT_SEARCH_LIMIT,
   estimateTokens,
   MAX_SEARCH_LIMIT,
-  LEVELS,
   callLevel,
   operations,
   searchOperations,
@@ -26,6 +25,7 @@ export const SEARCH_OPERATIONS = 'search_operations';
 export const DESCRIBE_OPERATION = 'describe_operation';
 export const READ_OPERATION = 'read_operation';
 export const CALL_OPERATION = 'call_operation';
+export const UPDATE_OPERATION = 'update_operation';
 export const DELETE_OPERATION = 'delete_operation';
 
 export const MAX_DESCRIBED_OPERATIONS = 5;
@@ -74,6 +74,9 @@ const runInputSchema = {
 /** The keys a run tool takes. */
 const RUN_KEYS = Object.keys(runInputSchema.properties);
 
+/** How a client picks the run tool, as each run tool's description ends. */
+const WHICH_RUN_TOOL = `Each operation runs only with the tool for what it does, which ${SEARCH_OPERATIONS} names: ${READ_OPERATION} if it only reads, ${CALL_OPERATION} if it creates something, ${UPDATE_OPERATION} if it changes something stored and ${DELETE_OPERATION} if it deletes something.`;
+
 export const metaTools: Map<string, MetaTool> = new Map([
   [SEARCH_OPERATIONS, {
     name: SEARCH_OPERATIONS,
@@ -114,22 +117,27 @@ export const metaTools: Map<string, MetaTool> = new Map([
   }],
   [READ_OPERATION, {
     name: READ_OPERATION,
-    description: `Runs an operation that only reads: one that lists or gets something, a schema, a preview, the service status, or a template builder tool that only reads. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. An operation that creates or changes something runs with ${CALL_OPERATION}, and one that deletes something with ${DELETE_OPERATION}.`,
+    description: `Runs an operation that only reads: one that lists or gets something, a schema, a preview, the service status, or a template builder tool that only reads. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. ${WHICH_RUN_TOOL}`,
     inputSchema: runInputSchema,
     annotations: { title: 'Run a Read-Only Operation', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }],
   [CALL_OPERATION, {
     name: CALL_OPERATION,
-    description: `Runs an operation that creates or changes something, or that generates or converts a document: create or update a template, generate a document, convert HTML to PDF, or run a template builder tool that changes the template. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. Ask for a document as a link (output url or viewer) only when the user wants one: a link stores the document for 30 days. An operation that only reads is better run with ${READ_OPERATION}, and one that deletes something runs with ${DELETE_OPERATION}.`,
+    description: `Runs an operation that creates or generates something and changes nothing already stored: create a template, a workspace or a form, copy a template, import a PDF as a template or a form, generate a document, convert HTML or a URL to PDF, work on a PDF (watermark, encrypt, optimize, fill its form fields), create an e-invoice or a QR code, or make a link to a document, a form or an editor. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. Ask for a document as a link (output url or viewer) only when the user wants one: a link stores the document for 30 days. ${WHICH_RUN_TOOL}`,
     inputSchema: runInputSchema,
-    annotations: { title: 'Run an Operation', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    annotations: { title: 'Run a Create Operation', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  }],
+  [UPDATE_OPERATION, {
+    name: UPDATE_OPERATION,
+    description: `Runs an operation that changes or replaces something stored: update a template or a form, where each field sent replaces the stored one, promote a template version to the one documents are generated from, or run a template builder tool that changes a template, which saves the change at once as a new template version. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. ${WHICH_RUN_TOOL}`,
+    inputSchema: runInputSchema,
+    annotations: { title: 'Run an Update Operation', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   }],
   [DELETE_OPERATION, {
     name: DELETE_OPERATION,
-    description: `Runs an operation that deletes something: a template, a template version, a document, a workspace or a form. What it deletes cannot be restored, so make sure the user wants it gone. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them.`,
+    description: `Runs an operation that deletes something: a template, a template version, a document, a workspace or a form. What it deletes cannot be restored, so make sure the user wants it gone. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. ${WHICH_RUN_TOOL}`,
     inputSchema: runInputSchema,
-    // Not idempotent: it runs anything below a delete too, such as generating a document
-    annotations: { title: 'Run a Delete Operation', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    annotations: { title: 'Run a Delete Operation', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
   }],
 ]);
 
@@ -150,6 +158,8 @@ export function notGrantedMessage(operationId: string, scope: string | null): st
 
 /** The tools a client with an up-to-date tool list has, as tools/list lists them: "a, b and c". */
 const LISTED_TOOLS = listed([...metaTools.keys()]);
+
+const OUT_OF_DATE = "your list of this server's tools is out of date: ask the user to refresh this server's tools in their client, or to remove the server and add it again.";
 
 /** Why a call to a tool the server does not have is refused, and what the client hears. */
 export interface UnknownTool {
@@ -172,29 +182,46 @@ export function unknownTool(toolName: string): UnknownTool {
 
   return {
     refusal: 'operation_as_tool',
-    message: `There is no tool "${toolName}": it is an operation. If ${LISTED_TOOLS} are not among your tools, your list of this server's tools is out of date: ask the user to refresh this server's tools in their client, or to remove the server and add it again. Otherwise, run it with ${runToolOf(operation)}, with the arguments ${DESCRIBE_OPERATION} shows for it.`,
+    message: `There is no tool "${toolName}": it is an operation. If ${LISTED_TOOLS} are not among your tools, ${OUT_OF_DATE} Otherwise, run it with ${runToolOf(operation)}, with the arguments ${DESCRIBE_OPERATION} shows for it.`,
   };
 }
 
-/** The most each run tool runs: any operation at that level or below. */
+/** The level of operation each run tool runs, and no other. */
 const RUN_TOOL_LEVELS: Record<string, OperationLevel> = {
   [READ_OPERATION]: 'read',
-  [CALL_OPERATION]: 'write',
+  [CALL_OPERATION]: 'create',
+  [UPDATE_OPERATION]: 'update',
   [DELETE_OPERATION]: 'delete',
 };
 
-/** The run tool an operation of each level is meant for: the least one that runs it. */
+/** The run tool for an operation of each level. */
 const RUN_TOOL_FOR: Record<OperationLevel, string> = {
   read: READ_OPERATION,
-  write: CALL_OPERATION,
+  create: CALL_OPERATION,
+  update: UPDATE_OPERATION,
   delete: DELETE_OPERATION,
 };
 
 const LEVEL_DOES: Record<OperationLevel, string> = {
   read: 'only reads',
-  write: 'changes data',
+  create: 'creates something',
+  update: 'changes stored data',
   delete: 'deletes data',
 };
+
+/**
+ * update_operation came after the other run tools, and a client that keeps the tool list it
+ * fetched first, as a ChatGPT app does until it is refreshed, has the others but not this one.
+ */
+const NEWER_RUN_TOOLS = new Set([UPDATE_OPERATION]);
+
+/** Why a run sent to the wrong tool is refused, and the tool to send it to. */
+function wrongRunTool(id: string, level: OperationLevel): string {
+  const runTool = RUN_TOOL_FOR[level];
+  const message = `"${id}" ${LEVEL_DOES[level]}, so run it with ${runTool}.`;
+
+  return NEWER_RUN_TOOLS.has(runTool) ? `${message} If ${runTool} is not among your tools, ${OUT_OF_DATE}` : message;
+}
 
 export function isRunTool(toolName: string): boolean {
   return Object.hasOwn(RUN_TOOL_LEVELS, toolName);
@@ -322,7 +349,7 @@ export function describeTokens(operation: Operation): number {
 
 /**
  * The operation a run tool call names, with its arguments, or why it cannot run: an unknown
- * operation, arguments put next to its ID, or an operation above what the tool runs.
+ * operation, arguments put next to its ID, or an operation another run tool runs.
  */
 export function resolveRun(toolName: string, args: JsonObject): RunResolution {
   const { id } = args;
@@ -355,10 +382,11 @@ export function resolveRun(toolName: string, args: JsonObject): RunResolution {
 
   const level = callLevel(operation, operationArgs);
 
-  // A run tool runs anything at its level or below: a read through call_operation is only asked
-  // about more than it needs to be. One above its level would skip the client's confirmation.
-  if (LEVELS.indexOf(level) > LEVELS.indexOf(isRunTool(toolName) ? RUN_TOOL_LEVELS[toolName] : 'read')) {
-    return { refusal: 'wrong_run_tool', message: `"${id}" ${LEVEL_DOES[level]}, so run it with ${RUN_TOOL_FOR[level]}.` };
+  // Each run tool runs its own level only, so its hints say what every run of it does: an
+  // operation above it would skip the client's confirmation, and one below it would be asked
+  // about as if it changed or deleted something.
+  if (level !== (isRunTool(toolName) ? RUN_TOOL_LEVELS[toolName] : 'read')) {
+    return { refusal: 'wrong_run_tool', message: wrongRunTool(id, level) };
   }
 
   return { operation, args: operationArgs };
