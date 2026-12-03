@@ -58,7 +58,7 @@ const prompts = [
         description: "Fill a template with data, preview it, and generate the PDF document when it is wanted",
         arguments: [
             { name: "templateId", description: "The ID of the template to use for PDF generation", required: true },
-            { name: "outputFormat", description: "Output of the document: base64 or file; url or viewer only for a link, which stores the document for 30 days. Given, the document is generated after the preview; left out, only when asked for.", required: false },
+            { name: "outputFormat", description: "Output of the document: file, a file, as the default output gives; base64, its text, only to pass it to another operation; url or viewer only for a link, which stores the document for 30 days. Given, the document is generated after the preview; left out, only when asked for.", required: false },
         ]
     },
     {

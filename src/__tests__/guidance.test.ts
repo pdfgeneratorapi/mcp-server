@@ -98,6 +98,14 @@ describe('the run_builder_tool description', () => {
 });
 
 describe('the prompts', () => {
+  /** Asked for as base64, a document comes back as text that costs thousands of tokens, meant only to pass it on. */
+  it('describe generate-pdf\'s output: a file by default, base64 only to pass the document on', async () => {
+    const { prompts } = await (await connectedClient()).listPrompts();
+    const output = prompts.find(prompt => prompt.name === 'generate-pdf')?.arguments?.find(argument => argument.name === 'outputFormat');
+
+    expect(output?.description).toBe('Output of the document: file, a file, as the default output gives; base64, its text, only to pass it to another operation; url or viewer only for a link, which stores the document for 30 days. Given, the document is generated after the preview; left out, only when asked for.');
+  });
+
   it.each([
     ['generate-pdf', { templateId: '42' }],
     ['convert-to-pdf', { source: 'https://example.com' }],

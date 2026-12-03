@@ -246,7 +246,9 @@ describe('executeApiTool', () => {
     ["attachment; filename*=UTF-8''Rechnung%20%C3%84.pdf", 'Rechnung Ä.pdf'],
     ["attachment; filename*=UTF-8''50%_off.pdf", '50%_off.pdf'],
     ["attachment; filename*=UTF-8'de'Rechnung%20%C3%84.pdf", 'Rechnung Ä.pdf'],
-    ["attachment; filename*=ISO-8859-1''Report%20Q1.pdf", 'Report%20Q1.pdf'],
+    ["attachment; filename*=ISO-8859-1''Report%20Q1.pdf", 'Report Q1.pdf'],
+    ["attachment; filename*=iso-8859-1''Gr%FC%DFe.pdf", 'Grüße.pdf'],
+    ["attachment; filename*=Shift_JIS''%82%A0.pdf", '%82%A0.pdf'],
   ])('names a file from %s as %s, without failing', async (contentDisposition, filename) => {
     mockAxios.mockResolvedValue({ status: 201, headers: { 'content-type': 'application/pdf', 'content-disposition': contentDisposition }, data: toArrayBuffer(Buffer.from('%PDF-1.4')) });
 
