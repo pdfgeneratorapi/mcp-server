@@ -7,6 +7,10 @@
 - Each run tool runs one kind of operation and no other, so its hints hold for every run of it. `tools/list` lists six tools. `update_operation` is new: it runs the operations that change or replace something stored, `update_template`, `update_form`, `promote_template_version` and `run_builder_tool` with a builder tool that changes the template, and is hinted destructive, like `delete_operation`, so a client may ask before running it. `call_operation` runs only the operations that create or generate something, and is titled "Run a Create Operation". Neither `call_operation` nor `delete_operation` runs an operation that only reads any more, and `delete_operation` runs deletes only, so it is now hinted idempotent. A run sent to the wrong tool is refused before it reaches the API, with an error naming the tool to use.
 - A client that keeps the tool list it fetched before the upgrade, as ChatGPT does for an app, has no `update_operation`, so it cannot update a template or a form, promote a template version or change a template with the builder until its tools are refreshed. The refusal tells the model to ask the user to refresh this server's tools, or to remove the server and add it again.
 
+### Fixed
+
+- An API error reaches the client with up to 2000 characters of its body, up from 200, so a validation error that lists several fields arrives with its message and the field errors that fit, about 20, rather than cut off after the first. The server's own log still keeps the first 200 characters.
+
 ## 6.0.0 — 2026-11-25
 
 ### Breaking

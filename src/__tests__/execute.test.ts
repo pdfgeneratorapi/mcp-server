@@ -518,21 +518,70 @@ describe('executeApiTool', () => {
     expect(result.isError).toBe(true);
   });
 
-  it('should handle axios error with long response data (truncation)', async () => {
+  /** A client fixes its call from the API's own message, so the field errors must reach it. */
+  it('returns a validation error that lists several fields whole', async () => {
+    const fields = ['width', 'height', 'top', 'left', 'fontSize'].map((name, index) => `pages.0.components.${index}.${name}`);
+    const body = {
+      message: `The ${fields[0]} field is required. (and ${fields.length - 1} more errors)`,
+      errors: Object.fromEntries(fields.map(field => [field, [`The ${field} field is required.`]])),
+    };
+    const error = new Error('Request failed') as any;
+    error.isAxiosError = true;
+    error.response = { status: 422, statusText: 'Unprocessable Entity', data: Buffer.from(JSON.stringify(body)) };
+    mockAxios.mockRejectedValue(error);
+
+    const result = await executeApiTool('testTool', makeTool(), {});
+
+    expect(JSON.stringify(body).length).toBeGreaterThan(200);
+    expect((result.content[0] as any).text).toBe(`API Error: Status 422 (Unprocessable Entity). Response: ${JSON.stringify(body)}`);
+    expect(result.isError).toBe(true);
+  });
+
+  it('cuts an error body longer than 2000 characters', async () => {
     const error = new Error('Request failed') as any;
     error.isAxiosError = true;
     error.response = {
       status: 400,
       statusText: 'Bad Request',
-      data: 'x'.repeat(500), // Longer than 200 char limit
+      data: 'x'.repeat(2001),
     };
     mockAxios.mockRejectedValue(error);
 
     const result = await executeApiTool('testTool', makeTool(), {});
 
-    expect((result.content[0] as any).text).toContain('400');
-    expect((result.content[0] as any).text).toContain('...');
+    expect((result.content[0] as any).text).toBe(`API Error: Status 400 (Bad Request). Response: ${'x'.repeat(2000)}...`);
     expect(result.isError).toBe(true);
+  });
+
+  it('returns an error body of exactly 2000 characters whole, with no mark that it was cut', async () => {
+    const error = new Error('Request failed') as any;
+    error.isAxiosError = true;
+    error.response = { status: 400, statusText: 'Bad Request', data: 'x'.repeat(2000) };
+    mockAxios.mockRejectedValue(error);
+
+    const result = await executeApiTool('testTool', makeTool(), {});
+
+    expect((result.content[0] as any).text).toBe(`API Error: Status 400 (Bad Request). Response: ${'x'.repeat(2000)}`);
+  });
+
+  /** The server's own logs never hold tool results, which can carry customer data, so they keep the short excerpt. */
+  it('logs only the first 200 characters of an error body, while the client gets up to 2000', async () => {
+    const errorLog = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const error = new Error('Request failed') as any;
+    error.isAxiosError = true;
+    error.response = { status: 422, statusText: 'Unprocessable Entity', data: 'y'.repeat(2001) };
+    mockAxios.mockRejectedValue(error);
+
+    try {
+      const result = await executeApiTool('testTool', makeTool(), {});
+      const logged = errorLog.mock.calls.map(call => call.join(' ')).join('\n');
+
+      expect((result.content[0] as any).text).toBe(`API Error: Status 422 (Unprocessable Entity). Response: ${'y'.repeat(2000)}...`);
+      expect(logged).toContain(`API Error: Status 422 (Unprocessable Entity). Response: ${'y'.repeat(200)}...`);
+      expect(logged).not.toContain('y'.repeat(201));
+    } finally {
+      errorLog.mockRestore();
+    }
   });
 
   it('should handle axios network error without error code', async () => {
