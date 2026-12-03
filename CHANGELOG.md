@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The server's own address, such as https://mcp.pdfgeneratorapi.com/, serves a short page saying what the server is, its URL and how a connection is made and ended, with links to the documentation, the API reference, the privacy notice, the terms and support. It replaces the StreamableHTTP test client, and has no scripts.
+
 ## 6.0.0 — 2026-11-25
 
 ### Breaking
