@@ -95,7 +95,7 @@ describe('scope enforcement over HTTP', () => {
     const token = 'user-a.client-1.templates~read+documents~read+forms~read';
     const { url, sessionId } = await connect(token);
 
-    const response = await callTool(url, token, sessionId, 'call_operation', {
+    const response = await callTool(url, token, sessionId, 'update_operation', {
       id: 'run_builder_tool',
       arguments: { template_id: 7, tool: 'rename_template' },
     });
@@ -120,12 +120,12 @@ describe('scope enforcement over HTTP', () => {
     expect(mockAxios).not.toHaveBeenCalled();
   });
 
-  it('asks for templates:write to run a builder tool that changes the template through call_operation', async () => {
+  it('asks for templates:write to run a builder tool that changes the template through update_operation', async () => {
     process.env.MCP_SCOPE_ENFORCEMENT = 'enforce';
     const token = 'user-a.client-1.templates~read';
     const { url, sessionId } = await connect(token);
 
-    const response = await callTool(url, token, sessionId, 'call_operation', {
+    const response = await callTool(url, token, sessionId, 'update_operation', {
       id: 'run_builder_tool',
       arguments: { template_id: 7, tool: 'add_component' },
     });
@@ -163,6 +163,21 @@ describe('scope enforcement over HTTP', () => {
 
     expect(response.status).toBe(200);
     expect(body).toContain('\\"delete_template\\" deletes data, so run it with delete_operation.');
+    expect(mockAxios).not.toHaveBeenCalled();
+  });
+
+  /** A client with a tool list from before update_operation sends its updates to call_operation. */
+  it('tells an update sent to call_operation to use update_operation, before asking for a permission', async () => {
+    process.env.MCP_SCOPE_ENFORCEMENT = 'enforce';
+    const token = 'user-a.client-1.templates~read';
+    const { url, sessionId } = await connect(token);
+
+    const response = await callTool(url, token, sessionId, 'call_operation', { id: 'update_template', arguments: { templateId: 7 } });
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('www-authenticate')).toBeNull();
+    expect(body).toContain('\\"update_template\\" changes stored data, so run it with update_operation.');
     expect(mockAxios).not.toHaveBeenCalled();
   });
 
@@ -208,7 +223,7 @@ describe('scope enforcement over HTTP', () => {
   });
 
   /** A write or delete the grant does not cover reaches the step-up challenge only through its run tool. */
-  it('offers a template-read client all five tools', async () => {
+  it('offers a template-read client all six tools', async () => {
     process.env.MCP_SCOPE_ENFORCEMENT = 'enforce';
     const token = 'user-a.client-1.templates~read';
     const { url, sessionId } = await connect(token);
@@ -220,10 +235,10 @@ describe('scope enforcement over HTTP', () => {
     });
     const body = await listed.text();
 
-    expect(listedNames(body)).toEqual(['search_operations', 'describe_operation', 'read_operation', 'call_operation', 'delete_operation']);
+    expect(listedNames(body)).toEqual(['search_operations', 'describe_operation', 'read_operation', 'call_operation', 'update_operation', 'delete_operation']);
   });
 
-  it('offers all five tools to a token that carries no scopes', async () => {
+  it('offers all six tools to a token that carries no scopes', async () => {
     process.env.MCP_SCOPE_ENFORCEMENT = 'enforce';
     const token = 'user-a.client-1.';
     const { url, sessionId } = await connect(token);
@@ -235,6 +250,6 @@ describe('scope enforcement over HTTP', () => {
     });
     const body = await listed.text();
 
-    expect(listedNames(body)).toEqual(['search_operations', 'describe_operation', 'read_operation', 'call_operation', 'delete_operation']);
+    expect(listedNames(body)).toEqual(['search_operations', 'describe_operation', 'read_operation', 'call_operation', 'update_operation', 'delete_operation']);
   });
 });
