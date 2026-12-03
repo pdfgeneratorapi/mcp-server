@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Breaking
+
+- Each run tool runs one kind of operation and no other, so its hints hold for every run of it. `tools/list` lists six tools. `update_operation` is new: it runs the operations that change or replace something stored, `update_template`, `update_form`, `promote_template_version` and `run_builder_tool` with a builder tool that changes the template, and is hinted destructive, like `delete_operation`, so a client may ask before running it. `call_operation` runs only the operations that create or generate something, and is titled "Run a Create Operation". Neither `call_operation` nor `delete_operation` runs an operation that only reads any more, and `delete_operation` runs deletes only, so it is now hinted idempotent. A run sent to the wrong tool is refused before it reaches the API, with an error naming the tool to use.
+- A client that keeps the tool list it fetched before the upgrade, as ChatGPT does for an app, has no `update_operation`, so it cannot update a template or a form, promote a template version or change a template with the builder until its tools are refreshed. The refusal tells the model to ask the user to refresh this server's tools, or to remove the server and add it again.
+
 ### Changed
 
 - A document asked for with `output: "base64"`, the default of the generate operations, the HTML and URL conversions and the PDF tools, comes back as `output: "file"` does: a short line naming the file, its type and size, and the file as an embedded resource (an image as an image block where the operation shows images). The API sends such a file as base64 inside JSON, which reached the client as text: a one-page PDF cost it thousands of tokens. A file the client reads as text, such as an XML e-invoice, still comes back as the JSON the API sent.
