@@ -65,9 +65,33 @@ describe('the operation index', () => {
   it('takes the title and the level from the annotations: read-only, destructive, or neither', () => {
     expect(operation('get_templates')).toMatchObject({ title: 'List Templates', level: 'read' });
     expect(operation('preview_template')).toMatchObject({ title: 'Preview Template Pages', level: 'read' });
-    expect(operation('generate_document')).toMatchObject({ title: 'Generate PDF Document', level: 'write' });
+    expect(operation('generate_document')).toMatchObject({ title: 'Generate PDF Document', level: 'create' });
+    expect(operation('update_template')).toMatchObject({ title: 'Update Template', level: 'update' });
     expect(operation('delete_template')).toMatchObject({ title: 'Delete Template', level: 'delete' });
-    expect(operation('run_builder_tool').level).toBe('write');
+    expect(operation('run_builder_tool').level).toBe('update');
+  });
+
+  /**
+   * Each level has its own run tool, and only update_operation and delete_operation are hinted
+   * destructive. An operation added to the catalogue has to be put at a level here, so one that
+   * changes stored data cannot run unannounced through call_operation.
+   */
+  it.each([
+    ['create', [
+      'add_watermark', 'convert_html_to_pdf', 'convert_pdf_to_image', 'convert_url_to_pdf', 'copy_template',
+      'create_einvoice', 'create_facturx_einvoice', 'create_form', 'create_template', 'create_workspace',
+      'create_xrechnung_einvoice', 'decrypt_document', 'encrypt_document', 'extract_form_fields', 'fill_form_fields',
+      'generate_document', 'generate_document_async', 'generate_document_batch', 'generate_document_batch_async',
+      'generate_qr_code', 'generate_viewer_url', 'import_form', 'import_template', 'make_accessible', 'open_editor',
+      'open_form_builder', 'open_form_builder_for_existing_form', 'optimize_document', 'share_form', 'show_pdf_pages',
+      'store_document',
+    ]],
+    ['update', ['promote_template_version', 'run_builder_tool', 'update_form', 'update_template']],
+    ['delete', ['delete_document', 'delete_form', 'delete_template', 'delete_template_version', 'delete_workspace']],
+  ])('puts at the %s level exactly these operations', (level, ids) => {
+    const atLevel = [...operations.values()].filter(item => item.level === level).map(item => item.id);
+
+    expect(atLevel.sort()).toEqual([...ids].sort());
   });
 
   it('estimates tokens at four characters a token', () => {
@@ -79,7 +103,8 @@ describe('the operation index', () => {
 describe('what one call does', () => {
   it('is the operation\'s level, for an operation whose arguments do not decide it', () => {
     expect(callLevel(operation('get_template'), {})).toBe('read');
-    expect(callLevel(operation('update_template'), {})).toBe('write');
+    expect(callLevel(operation('generate_document'), {})).toBe('create');
+    expect(callLevel(operation('update_template'), {})).toBe('update');
     expect(callLevel(operation('delete_workspace'), {})).toBe('delete');
   });
 
@@ -87,11 +112,11 @@ describe('what one call does', () => {
     ['get_template_structure', 'read'],
     ['list_components', 'read'],
     ['validate_template', 'read'],
-    ['add_component', 'write'],
-    ['remove_page', 'write'],
-    ['a_tool_added_later', 'write'],
-    [undefined, 'write'],
-    [42, 'write'],
+    ['add_component', 'update'],
+    ['remove_page', 'update'],
+    ['a_tool_added_later', 'update'],
+    [undefined, 'update'],
+    [42, 'update'],
   ])('is a read for a builder run of %s only when the builder tool only reads: %s', (tool, level) => {
     expect(callLevel(operation('run_builder_tool'), { template_id: 1, tool })).toBe(level);
   });
