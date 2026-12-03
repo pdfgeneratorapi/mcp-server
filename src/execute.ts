@@ -464,22 +464,28 @@ function safeStringify(value: unknown): string {
 
 /**
  * The file name a Content-Disposition gives: the RFC 5987 filename*=charset'language'name form,
- * percent-decoded when its charset is UTF-8, and a plain filename= as it is, since a % in a
- * document's name is the name's own.
+ * percent-decoded in the two charsets RFC 5987 names, UTF-8 and ISO-8859-1, and taken as it is in
+ * any other; and a plain filename= as it is, since a % in a document's name is the name's own.
  */
 function filenameOf(contentDisposition: unknown): string | null {
     const header = String(contentDisposition ?? '');
     const encoded = /filename\*=([^']*)'[^']*'([^";]+)/i.exec(header);
 
     if (encoded) {
-        if (encoded[1].toLowerCase() !== 'utf-8') {
-            return encoded[2];
+        const [, charset, name] = encoded;
+
+        if (charset.toLowerCase() === 'iso-8859-1') {
+            return name.replace(/%([0-9A-Fa-f]{2})/g, (_match, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+        }
+
+        if (charset.toLowerCase() !== 'utf-8') {
+            return name;
         }
 
         try {
-            return decodeURIComponent(encoded[2]);
+            return decodeURIComponent(name);
         } catch {
-            return encoded[2];
+            return name;
         }
     }
 
