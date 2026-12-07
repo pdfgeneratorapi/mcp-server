@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Each tool in `tools/list` carries its title at the top level, where the MCP specification puts it since 2025-06-18, as well as in its annotations, so a client or a directory that reads only the top-level `title` finds it.
+
 ## 7.0.0 — 2026-12-03
 
 ### Breaking

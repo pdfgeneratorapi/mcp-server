@@ -544,6 +544,21 @@ describe('the server', () => {
     expect(tools.find(tool => tool.name === DELETE_OPERATION)?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
   });
 
+  /** A client or directory may read only the top-level title, where the MCP specification puts it since 2025-06-18. */
+  it('gives each tool its title at the top level, the same as in its annotations', async () => {
+    const { tools } = await (await connectedClient()).listTools();
+
+    expect(tools.map(tool => [tool.name, tool.title])).toEqual([
+      [SEARCH_OPERATIONS, 'Search Operations'],
+      [DESCRIBE_OPERATION, 'Describe Operations'],
+      [READ_OPERATION, 'Run a Read-Only Operation'],
+      [CALL_OPERATION, 'Run a Create Operation'],
+      [UPDATE_OPERATION, 'Run an Update Operation'],
+      [DELETE_OPERATION, 'Run a Delete Operation'],
+    ]);
+    expect(tools.filter(tool => tool.title !== tool.annotations?.title)).toEqual([]);
+  });
+
   it('searches and describes without calling the API', async () => {
     const client = await connectedClient();
     const found = await client.callTool({ name: SEARCH_OPERATIONS, arguments: { query: 'qr code' } });

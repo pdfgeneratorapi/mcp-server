@@ -105,6 +105,7 @@ export function createMcpServer(credentials?: UpstreamCredentials, onToolCall?: 
     server.setRequestHandler('tools/list', async () => {
         const tools: Tool[] = Array.from(metaTools.values()).map(tool => ({
             name: tool.name,
+            title: tool.annotations.title,
             description: tool.description,
             inputSchema: simplifySchemaForOpenAI(tool.inputSchema),
             annotations: tool.annotations,
