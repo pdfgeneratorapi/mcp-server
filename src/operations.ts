@@ -69,6 +69,8 @@ const KEYWORDS: Record<string, string[]> = {
   encrypt_document: ['password', 'protect', 'lock', 'secure'],
   decrypt_document: ['password', 'unlock', 'remove'],
   make_accessible: ['ua', 'a11y', 'tagged'],
+  sign_document: ['esign', 'esignature'],
+  validate_pdf_signatures: ['verify', 'check'],
   create_facturx_einvoice: ['zugferd'],
   get_document_signatures: ['signed', 'verify'],
   promote_template_version: ['restore', 'revert', 'rollback', 'publish', 'live'],
