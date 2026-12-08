@@ -69,11 +69,14 @@ function limits(schema: any): Record<string, unknown> {
 /**
  * What each body field accepts, by path: its types, its values, its limits and the fields it requires. A
  * field a union gives more than one shape keeps them all. The tools write OpenAPI's nullable as
- * a "null" type, and were generated with integer written as number: to a client both are a JSON
- * number, and the API turns down a fraction where it wants a whole one.
+ * a "null" type, or as a null option of a union that has no type of its own, and were generated
+ * with integer written as number: to a client both are a JSON number, and the API turns down a
+ * fraction where it wants a whole one.
  */
 function shapes(schema: any, prefix = '', found = new Map<string, Set<string>>()): Map<string, Set<string>> {
   if (!schema || typeof schema !== 'object') return found;
+  const union = schema.type === undefined && schema.nullable ? ['anyOf', 'oneOf'].find((key) => schema[key]) : undefined;
+  if (union) return shapes({ ...schema, nullable: undefined, [union]: [...schema[union], { type: 'null' }] }, prefix, found);
   for (const key of ['allOf', 'oneOf', 'anyOf']) {
     for (const option of schema[key] ?? []) shapes(option, prefix, found);
   }

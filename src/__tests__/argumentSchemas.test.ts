@@ -238,6 +238,68 @@ describe('tool argument schemas', () => {
     expect(mockAxios).not.toHaveBeenCalled();
   });
 
+  describe('signing', () => {
+    const file_url = 'https://example.test/a.pdf';
+    const image_url = 'https://example.test/signature.png';
+    const location = { page: 1, left: 2.5, bottom: 3, width: 4 };
+
+    it.each([
+      ['an invisible signature', { file_url }],
+      ['no signer and no signature, both sent as null', { file_url, signer: null, signature: null }],
+      ['a signer', { file_url, signer: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.test', signature_id: 'Signature1' } }],
+      ['a visible signature from an image URL', { file_url, signature: { image_url, location } }],
+      ['a visible signature from a base64 image, on a base64 PDF', { file_base64: 'JVBERi0=', signature: { image_base64: 'iVBORw0=', location }, output: 'file' }],
+    ])('lets sign_document sign with %s', async (_, requestBody) => {
+      const result = await run('sign_document', { requestBody });
+
+      expect(result.isError).toBeFalsy();
+      expect(mockAxios).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['a link as its output, which signing does not give', { file_url, output: 'url' }],
+      ['a visible signature without a location', { file_url, signature: { image_url } }],
+      ['a signature box with no width', { file_url, signature: { image_url, location: { ...location, width: 0 } } }],
+      ['a signature field name with a period', { file_url, signer: { signature_id: 'Signature.1' } }],
+      ['no PDF', { signer: { first_name: 'Jane' } }],
+    ])('refuses %s for sign_document before it reaches the API', async (_, requestBody) => {
+      const result = await run('sign_document', { requestBody });
+
+      expect(result.isError).toBe(true);
+      expect(mockAxios).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a URL', { file_url }],
+      ['base64', { file_base64: 'JVBERi0=' }],
+    ])('lets validate_pdf_signatures check a PDF from %s', async (_, requestBody) => {
+      const result = await run('validate_pdf_signatures', { requestBody });
+
+      expect(result.isError).toBeFalsy();
+      expect(mockAxios).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses validate_pdf_signatures without a PDF before it reaches the API', async () => {
+      const result = await run('validate_pdf_signatures', { requestBody: {} });
+
+      expect(result.isError).toBe(true);
+      expect(mockAxios).not.toHaveBeenCalled();
+    });
+
+    it.each([null, 'draw', 'draw-simple-electronic-signature'])('lets generate_viewer_url prefill the signature type %s', async (signature_type) => {
+      const result = await run('generate_viewer_url', { publicId: 'abc123', requestBody: { output: 'viewer', prefill: { signature_type } } });
+
+      expect(result.isError).toBeFalsy();
+    });
+
+    it('refuses a prefill signature type the API does not have', async () => {
+      const result = await run('generate_viewer_url', { publicId: 'abc123', requestBody: { prefill: { signature_type: 'wet-ink' } } });
+
+      expect(result.isError).toBe(true);
+      expect(mockAxios).not.toHaveBeenCalled();
+    });
+  });
+
   it('lets create_einvoice make an XRechnung', async () => {
     const result = await run('create_einvoice', { requestBody: { type: 'XRECHNUNG-UBL', data: {} } });
 

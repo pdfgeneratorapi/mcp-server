@@ -84,7 +84,7 @@ describe('the operation index', () => {
       'generate_document', 'generate_document_async', 'generate_document_batch', 'generate_document_batch_async',
       'generate_qr_code', 'generate_viewer_url', 'import_form', 'import_template', 'make_accessible', 'open_editor',
       'open_form_builder', 'open_form_builder_for_existing_form', 'optimize_document', 'share_form', 'show_pdf_pages',
-      'store_document',
+      'sign_document', 'store_document', 'validate_pdf_signatures',
     ]],
     ['update', ['promote_template_version', 'run_builder_tool', 'update_form', 'update_template']],
     ['delete', ['delete_document', 'delete_form', 'delete_template', 'delete_template_version', 'delete_workspace']],
@@ -137,7 +137,6 @@ describe('searchOperations', () => {
     ['add component', 'run_builder_tool'],
     ['fonts', 'list_fonts'],
     ['share form', 'share_form'],
-    ['signature', 'get_document_signatures'],
     ['template versions', 'list_template_versions'],
     ['pdf to image', 'convert_pdf_to_image'],
     ['template schema', 'get_template_schema'],
@@ -145,6 +144,10 @@ describe('searchOperations', () => {
     ['edit template in editor', 'open_editor'],
   ])('ranks "%s" first at %s', (query, expected) => {
     expect(search(query)[0]?.id).toBe(expected);
+  });
+
+  it('ranks the three signature operations first for "signature", which can mean any of them', () => {
+    expect(ids(search('signature')).slice(0, 3).sort()).toEqual(['get_document_signatures', 'sign_document', 'validate_pdf_signatures']);
   });
 
   it.each([
