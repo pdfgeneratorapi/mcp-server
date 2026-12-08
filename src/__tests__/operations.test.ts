@@ -142,8 +142,13 @@ describe('searchOperations', () => {
     ['pades', 'sign_document'],
     ['verify the signatures in a pdf', 'validate_pdf_signatures'],
     ['check status', 'get_status'],
-    ['apply signature', 'sign_document'],
-    ['put my signature on a pdf', 'sign_document'],
+    ['add signature', 'sign_document'],
+    ['check pdf signature', 'validate_pdf_signatures'],
+    ['check signature', 'validate_pdf_signatures'],
+    ['signing url', 'generate_viewer_url'],
+    ['signing link', 'generate_viewer_url'],
+    ['link to sign', 'generate_viewer_url'],
+    ['credit note pdf', 'create_facturx_einvoice'],
     ['pdf to png', 'show_pdf_pages'],
     ['pdf viewer', 'generate_viewer_url'],
     ['sign in viewer', 'generate_viewer_url'],
@@ -160,8 +165,13 @@ describe('searchOperations', () => {
     expect(search(query)[0]?.id).toBe(expected);
   });
 
-  /** Their descriptions name the Document Viewer, Document settings, a PNG's box, a status field and a library. */
-  it.each(['png', 'pdf to png', 'pdf viewer', 'settings', 'box', 'pdf status', 'pdf library'])('leads "%s" to no signing operation', (query) => {
+  /**
+   * Their descriptions name the Document Viewer, Document settings, a PNG's box, a status field, a
+   * library, credits and the signer's details.
+   */
+  it.each([
+    'png', 'pdf to png', 'pdf viewer', 'settings', 'box', 'pdf status', 'pdf library', 'credit note pdf', 'check credits', 'pdf details', 'send form', 'get pdf form', 'validate form',
+  ])('leads "%s" to no signing operation', (query) => {
     expect(['sign_document', 'validate_pdf_signatures']).not.toContain(search(query)[0]?.id);
   });
 

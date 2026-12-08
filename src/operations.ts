@@ -92,20 +92,20 @@ const KEYWORDS: Record<string, string[]> = {
   convert_url_to_pdf: ['website', 'webpage', 'web'],
   generate_qr_code: ['barcode'],
   store_document: ['upload', 'save'],
-  generate_viewer_url: ['view', 'link', 'share'],
+  generate_viewer_url: ['view', 'link', 'share', 'signing'],
   share_form: ['link', 'public', 'collect'],
 };
 
 /**
  * Words an operation's description uses only to say what it does not do, or to name something
  * else, left out of the search so they don't lead to it: Factur-X can't be previewed with testing;
- * signing mentions the Document Viewer, Document settings and the box its PNG image fits; signature
- * validation mentions its `status` field and a validation library.
+ * signing gives the same seal as the Document Viewer and records the signer's details; signature
+ * validation's report is the same one get_document_signatures returns for a stored document.
  */
 const RULED_OUT: Record<string, string[]> = {
   create_facturx_einvoice: ['preview', 'mode', 'testing', 'true', 'not', 'available'],
-  sign_document: ['png', 'viewer', 'settings', 'box'],
-  validate_pdf_signatures: ['status', 'library'],
+  sign_document: ['viewer', 'details'],
+  validate_pdf_signatures: ['reports', 'report', 'for'],
 };
 
 const ID_WEIGHT = 3;
