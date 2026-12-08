@@ -142,6 +142,13 @@ describe('searchOperations', () => {
     ['pades', 'sign_document'],
     ['verify the signatures in a pdf', 'validate_pdf_signatures'],
     ['check status', 'get_status'],
+    ['apply signature', 'sign_document'],
+    ['put my signature on a pdf', 'sign_document'],
+    ['pdf to png', 'show_pdf_pages'],
+    ['pdf viewer', 'generate_viewer_url'],
+    ['sign in viewer', 'generate_viewer_url'],
+    ['pdf status', 'get_status'],
+    ['pdf library', 'get_template_library'],
     ['check the status', 'get_status'],
     ['document signatures', 'get_document_signatures'],
     ['template versions', 'list_template_versions'],
@@ -151,6 +158,11 @@ describe('searchOperations', () => {
     ['edit template in editor', 'open_editor'],
   ])('ranks "%s" first at %s', (query, expected) => {
     expect(search(query)[0]?.id).toBe(expected);
+  });
+
+  /** Their descriptions name the Document Viewer, Document settings, a PNG's box, a status field and a library. */
+  it.each(['png', 'pdf to png', 'pdf viewer', 'settings', 'box', 'pdf status', 'pdf library'])('leads "%s" to no signing operation', (query) => {
+    expect(['sign_document', 'validate_pdf_signatures']).not.toContain(search(query)[0]?.id);
   });
 
   it('ranks the three signature operations first for "signature", which can mean any of them', () => {

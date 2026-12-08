@@ -246,7 +246,7 @@ describe('tool argument schemas', () => {
     it.each([
       ['an invisible signature', { file_url }],
       ['no signer and no signature, both sent as null', { file_url, signer: null, signature: null }],
-      ['a signer', { file_url, signer: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.test', signature_id: 'Signature1' } }],
+      ['a signer', { file_url, signer: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com', signature_id: 'Signature1' } }],
       ['a visible signature from an image URL', { file_url, signature: { image_url, location } }],
       ['a visible signature from a base64 image, on a base64 PDF', { file_base64: 'JVBERi0=', signature: { image_base64: 'iVBORw0=', location }, output: 'file' }],
     ])('lets sign_document sign with %s', async (_, requestBody) => {

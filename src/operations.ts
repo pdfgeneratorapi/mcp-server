@@ -97,11 +97,15 @@ const KEYWORDS: Record<string, string[]> = {
 };
 
 /**
- * Words an operation's description uses only to say what it does not do, left out of the search
- * so they don't lead to it: Factur-X can't be previewed with testing.
+ * Words an operation's description uses only to say what it does not do, or to name something
+ * else, left out of the search so they don't lead to it: Factur-X can't be previewed with testing;
+ * signing mentions the Document Viewer, Document settings and the box its PNG image fits; signature
+ * validation mentions its `status` field and a validation library.
  */
 const RULED_OUT: Record<string, string[]> = {
   create_facturx_einvoice: ['preview', 'mode', 'testing', 'true', 'not', 'available'],
+  sign_document: ['png', 'viewer', 'settings', 'box'],
+  validate_pdf_signatures: ['status', 'library'],
 };
 
 const ID_WEIGHT = 3;

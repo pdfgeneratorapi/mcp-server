@@ -17,7 +17,7 @@ export const toolAnnotations: Record<string, ToolAnnotations> = {
     decrypt_document:                    { title: "Decrypt PDF Document",                readOnlyHint: false, destructiveHint: false,                        openWorldHint: true },
     optimize_document:                   { title: "Optimize PDF Size",                   readOnlyHint: false, destructiveHint: false,                        openWorldHint: true },
     make_accessible:                     { title: "Add Accessibility Tags to PDF",       readOnlyHint: false, destructiveHint: false,                        openWorldHint: true },
-    sign_document:                       { title: "Sign PDF Document",                   readOnlyHint: false, destructiveHint: false,                        openWorldHint: true },
+    sign_document:                       { title: "Add Signature to PDF",                readOnlyHint: false, destructiveHint: false,                        openWorldHint: true },
     validate_pdf_signatures:             { title: "Validate PDF Signatures",             readOnlyHint: false, destructiveHint: false, idempotentHint: true,  openWorldHint: true },
     extract_form_fields:                  { title: "Extract Form Fields from PDF",        readOnlyHint: false, destructiveHint: false, idempotentHint: true,  openWorldHint: true },
     fill_form_fields:                     { title: "Fill PDF Form Fields",                readOnlyHint: false, destructiveHint: false,                        openWorldHint: true },

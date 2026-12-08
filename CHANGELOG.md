@@ -6,7 +6,7 @@
 
 - `sign_document` seals a PDF, from a URL or base64, with a digital signature (PAdES B-T) and a trusted timestamp: the seal the Document Viewer adds with a Simple Electronic Signature. It is invisible unless a PNG image and its place on a page are given, and it records the signer's details when they are. It needs Simple Electronic Signature in the pricing plan, turned on in Document settings. It runs on `call_operation` and needs `pdf:write`; left to its default output, the signed PDF comes back as a file.
 - `validate_pdf_signatures` reports on every signature a PDF from a URL or base64 carries: who signed, when a timestamp authority attested it, whether the signed bytes are unchanged and whether the certificate chains to a trusted root, as `get_document_signatures` does for a stored document. It changes nothing but spends a credit, so, like `extract_form_fields`, it runs on `call_operation` and needs `pdf:write`.
-- `search_operations` finds them in the words people use: "esign" finds `sign_document`, and "verify" finds `validate_pdf_signatures`.
+- `search_operations` finds them in the words people use: "esign" and "apply signature" find `sign_document`, and "verify the signatures in a PDF" finds `validate_pdf_signatures`. Words their descriptions use about other things (the Document Viewer, Document settings, PNG, a status field, a validation library) don't lead to them.
 - A viewer link's `prefill`, in `generate_viewer_url` and `store_document`, takes `signature_type`: `draw`, `simple-electronic-signature`, `draw-simple-electronic-signature`, or null for the organization's signing settings.
 
 ## 7.0.1 — 2026-12-08
