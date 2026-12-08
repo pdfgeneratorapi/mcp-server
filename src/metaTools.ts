@@ -86,7 +86,7 @@ const WHICH_RUN_TOOL = `Each operation runs only with the tool for what it does,
 export const metaTools: Map<string, MetaTool> = new Map([
   [SEARCH_OPERATIONS, {
     name: SEARCH_OPERATIONS,
-    description: `Finds the PDF Generator API operations for a task: templates and their versions, the template builder and previews, documents, workspaces, forms, PDF tools (convert HTML or a URL to PDF, watermark, encrypt, optimize, fill form fields, QR codes), e-invoices and the service status. Returns each match's ID, title, category, the tool that runs it and how many tokens describing it costs, best match first. Search in a few plain words, such as "add a watermark" or "list templates"; an empty query lists a category. Then describe the operations you will run with ${DESCRIBE_OPERATION}.`,
+    description: `Finds the PDF Generator API operations for a task: templates and their versions, the template builder and previews, documents, workspaces, forms, PDF tools (convert HTML or a URL to PDF, watermark, encrypt, optimize, fill form fields, sign and validate signatures, QR codes), e-invoices and the service status. Returns each match's ID, title, category, the tool that runs it and how many tokens describing it costs, best match first. Search in a few plain words, such as "add a watermark" or "list templates"; an empty query lists a category. Then describe the operations you will run with ${DESCRIBE_OPERATION}.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -129,7 +129,7 @@ export const metaTools: Map<string, MetaTool> = new Map([
   }],
   [CALL_OPERATION, {
     name: CALL_OPERATION,
-    description: `Runs an operation of ${API_REFERENCE} that creates or generates something and changes nothing already stored: create a template, a workspace or a form, copy a template, import a PDF as a template or a form, generate a document, convert HTML or a URL to PDF, work on a PDF (watermark, encrypt, optimize, fill its form fields), create an e-invoice or a QR code, or make a link to a document, a form or an editor. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. Ask for a document as a link (output url or viewer) only when the user wants one: a link stores the document for 30 days. To pass a document to another operation, ask for it with output base64, which comes back as text, and give its response value to the other operation as its base64 file. ${WHICH_RUN_TOOL}`,
+    description: `Runs an operation of ${API_REFERENCE} that creates or generates something and changes nothing already stored: create a template, a workspace or a form, copy a template, import a PDF as a template or a form, generate a document, convert HTML or a URL to PDF, work on a PDF (watermark, encrypt, optimize, fill its form fields, sign it or validate its signatures), create an e-invoice or a QR code, or make a link to a document, a form or an editor. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. Ask for a document as a link (output url or viewer) only when the user wants one: a link stores the document for 30 days. To pass a document to another operation, ask for it with output base64, which comes back as text, and give its response value to the other operation as its base64 file. ${WHICH_RUN_TOOL}`,
     inputSchema: runInputSchema,
     annotations: { title: 'Run a Create Operation', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }],

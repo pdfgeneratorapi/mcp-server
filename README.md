@@ -110,7 +110,7 @@ The operations:
 - **Page previews**: `preview_template` shows up to 3 pages of a template, saved or not, as images in the chat, stamped PREVIEW and without spending credits. `show_pdf_pages` does the same for any PDF, charged as a PDF to image conversion.
 - **Documents**: generate PDFs (one or in batches, synchronously or asynchronously), and list, read and delete generated documents.
 - **Forms**: list, read, create, import, update, share and delete forms, and read the form JSON schema.
-- **Conversion and PDF tools**: HTML and URL to PDF, PDF to image, watermark, encrypt, decrypt, optimize, add accessibility tags, extract and fill PDF form fields, QR codes.
+- **Conversion and PDF tools**: HTML and URL to PDF, PDF to image, watermark, encrypt, decrypt, optimize, add accessibility tags, extract and fill PDF form fields, sign PDFs and validate their signatures, QR codes.
 - **E-invoices**: UBL, CII, XRechnung and Factur-X.
 - **Workspaces**: list, create and delete.
 
