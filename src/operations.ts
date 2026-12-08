@@ -94,6 +94,7 @@ const KEYWORDS: Record<string, string[]> = {
   store_document: ['upload', 'save'],
   generate_viewer_url: ['view', 'link', 'share', 'signing', 'prefill', 'signer'],
   share_form: ['link', 'public', 'collect'],
+  create_form: ['signing'],
 };
 
 /**

@@ -74,16 +74,11 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
   }],
   ["validate_pdf_signatures", {
     name: "validate_pdf_signatures",
-    description: `Reports on every digital signature a PDF document from a base64 string or a remote URL carries:
-who signed, when a timestamp authority attested it, whether the signed bytes are unchanged and
-whether the certificate chains to a trusted root. The report is the same one
-\`get_document_signatures\` returns for a stored document.
+    description: `Reports on every digital signature a PDF document from a base64 string or a remote URL carries: who signed, when a timestamp authority attested it, whether the signed bytes are unchanged and whether the certificate chains to a trusted root. The report is the same one \`get_document_signatures\` returns for a stored document.
 
-**Verdict:** Facts are reported separately from the verdict, because a reader and a validation library can
-disagree in both directions. \`status\` reduces them to one answer, worst case first.
+**Verdict:** Facts are reported separately from the verdict, because a reader and a validation library can disagree in both directions. \`status\` reduces them to one answer, worst case first.
 
-**Cost:** Each request consumes one credit. A request that reports \`unavailable\` — signature validation
-not being enabled on the deployment — validates nothing and is not charged.`,
+**Cost:** Each request consumes one credit. A request that reports \`unavailable\` — signature validation not being enabled on the deployment — validates nothing and is not charged.`,
     inputSchema: {"type":"object","properties":{"requestBody":{"oneOf":[{"type":"object","required":["file_url"],"properties":{"file_url":{"description":"Public HTTPS URL to a PDF document, up to 20 MB","type":"string","example":"https://example.com/document.pdf"}}},{"type":"object","required":["file_base64"],"properties":{"file_base64":{"description":"PDF document in base64 encoded string format, up to 20 MB","type":"string"}}}],"description":"The JSON request body."}},"required":["requestBody"]},
     method: "post",
     pathTemplate: "/pdfservices/signatures",

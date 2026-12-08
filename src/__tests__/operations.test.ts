@@ -146,6 +146,8 @@ describe('searchOperations', () => {
     ['check pdf signature', 'validate_pdf_signatures'],
     ['check signature', 'validate_pdf_signatures'],
     ['signing url', 'generate_viewer_url'],
+    ['form signing', 'create_form'],
+    ['form for signing', 'create_form'],
     ['signing link', 'generate_viewer_url'],
     ['link to sign', 'generate_viewer_url'],
     ['credit note pdf', 'create_facturx_einvoice'],
