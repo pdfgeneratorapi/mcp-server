@@ -4,8 +4,9 @@
 
 ### Changed
 
-- `generate_document` and `generate_document_async` say that `make_accessible` is not applied when `testing` is true, and that batch generation and HTML or URL conversion refuse it.
-- `make_accessible` says what its `options` do. Only the listed steps run, and no list runs the default steps. Because `add_tags` rebuilds the structure, a PDF keeps its existing tags only when both `add_tags` and `clear_structure` are left out. The API ignored the list until now and always ran the default steps.
+- `generate_document` and `generate_document_async` say that `make_accessible` applies to PDF output only, is not applied when `testing` is true, and is refused by batch generation and HTML or URL conversion.
+- `make_accessible` says what its `options` do. Only the listed steps run, and no list runs the default steps. `add_tags` rebuilds the structure, so a PDF keeps its existing tags only when both `add_tags` and `clear_structure` are left out. `clear_bookmarks` works only together with `clear_structure`. Until now the API ignored the list and always ran the default steps.
+- `make_accessible` no longer promises tags whatever the options, and its `name` says that the tagged PDF also takes it as its title.
 
 ## 7.1.0 — 2026-12-09
 
