@@ -286,14 +286,18 @@ describe('executeApiTool', () => {
     it.each([
       ['convert_html_to_pdf', { requestBody: { content: '<p>Invoice</p>', output: 'base64' } }],
       ['add_watermark', { requestBody: { file_url: 'https://example.com/a.pdf', watermark: { text: { content: 'DRAFT' } }, output: 'base64' } }],
+      ['sign_document', { requestBody: { file_url: 'https://example.com/a.pdf', output: 'base64' } }],
     ])('comes back as the JSON the API sent from %s', async (id, args) => {
       const result = await executeApiTool(id, toolDefinitionMap.get(id)!, args);
 
       expect(result.content).toEqual([{ type: 'text', text: `API Response (Status: 201):\n${JSON.stringify(body)}` }]);
     });
 
-    it('comes back as a file when the call leaves the output to its default', async () => {
-      const result = await executeApiTool('convert_html_to_pdf', toolDefinitionMap.get('convert_html_to_pdf')!, { requestBody: { content: '<p>Invoice</p>' } });
+    it.each([
+      ['convert_html_to_pdf', { requestBody: { content: '<p>Invoice</p>' } }],
+      ['sign_document', { requestBody: { file_url: 'https://example.com/a.pdf' } }],
+    ])('comes back as a file from %s when the call leaves the output to its default', async (id, args) => {
+      const result = await executeApiTool(id, toolDefinitionMap.get(id)!, args);
 
       expect((result.content as any[]).map(item => item.type)).toEqual(['text', 'resource']);
     });

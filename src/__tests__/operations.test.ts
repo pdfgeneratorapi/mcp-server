@@ -84,7 +84,7 @@ describe('the operation index', () => {
       'generate_document', 'generate_document_async', 'generate_document_batch', 'generate_document_batch_async',
       'generate_qr_code', 'generate_viewer_url', 'import_form', 'import_template', 'make_accessible', 'open_editor',
       'open_form_builder', 'open_form_builder_for_existing_form', 'optimize_document', 'share_form', 'show_pdf_pages',
-      'store_document',
+      'sign_document', 'store_document', 'validate_pdf_signatures',
     ]],
     ['update', ['promote_template_version', 'run_builder_tool', 'update_form', 'update_template']],
     ['delete', ['delete_document', 'delete_form', 'delete_template', 'delete_template_version', 'delete_workspace']],
@@ -137,7 +137,29 @@ describe('searchOperations', () => {
     ['add component', 'run_builder_tool'],
     ['fonts', 'list_fonts'],
     ['share form', 'share_form'],
-    ['signature', 'get_document_signatures'],
+    ['sign a pdf', 'sign_document'],
+    ['esign', 'sign_document'],
+    ['pades', 'sign_document'],
+    ['verify the signatures in a pdf', 'validate_pdf_signatures'],
+    ['check status', 'get_status'],
+    ['add signature', 'sign_document'],
+    ['check pdf signature', 'validate_pdf_signatures'],
+    ['check signature', 'validate_pdf_signatures'],
+    ['signing url', 'generate_viewer_url'],
+    ['form signing', 'create_form'],
+    ['form for signing', 'create_form'],
+    ['signing link', 'generate_viewer_url'],
+    ['link to sign', 'generate_viewer_url'],
+    ['credit note pdf', 'create_facturx_einvoice'],
+    ['prefill signer', 'generate_viewer_url'],
+    ['signer', 'sign_document'],
+    ['pdf to png', 'show_pdf_pages'],
+    ['pdf viewer', 'generate_viewer_url'],
+    ['sign in viewer', 'generate_viewer_url'],
+    ['pdf status', 'get_status'],
+    ['pdf library', 'get_template_library'],
+    ['check the status', 'get_status'],
+    ['document signatures', 'get_document_signatures'],
     ['template versions', 'list_template_versions'],
     ['pdf to image', 'convert_pdf_to_image'],
     ['template schema', 'get_template_schema'],
@@ -145,6 +167,28 @@ describe('searchOperations', () => {
     ['edit template in editor', 'open_editor'],
   ])('ranks "%s" first at %s', (query, expected) => {
     expect(search(query)[0]?.id).toBe(expected);
+  });
+
+  /**
+   * Their descriptions name the Document Viewer, Document settings, a PNG's box, a status field, a
+   * library, credits, the signer's details, a plan, a cost and get_document_signatures.
+   */
+  it.each([
+    'png', 'pdf to png', 'pdf viewer', 'settings', 'box', 'pdf status', 'pdf library', 'credit note pdf', 'check credits', 'pdf details', 'send form', 'get pdf form', 'validate form',
+    'cost', 'how much does it cost', 'plan', 'pricing plan',
+  ])('leads "%s" to no signing operation', (query) => {
+    expect(['sign_document', 'validate_pdf_signatures']).not.toContain(search(query)[0]?.id);
+  });
+
+  it('ranks get_documents above validate_pdf_signatures for "get pdf", whose description names get_document_signatures', () => {
+    const found = ids(search('get pdf'));
+
+    expect(found.indexOf('get_documents')).toBeGreaterThanOrEqual(0);
+    expect(found.indexOf('get_documents')).toBeLessThan(found.indexOf('validate_pdf_signatures') === -1 ? Infinity : found.indexOf('validate_pdf_signatures'));
+  });
+
+  it('ranks the three signature operations first for "signature", which can mean any of them', () => {
+    expect(ids(search('signature')).slice(0, 3).sort()).toEqual(['get_document_signatures', 'sign_document', 'validate_pdf_signatures']);
   });
 
   it.each([

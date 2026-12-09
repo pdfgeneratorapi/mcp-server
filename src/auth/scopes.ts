@@ -83,6 +83,9 @@ export const TOOL_SCOPES: Record<string, string | null> = {
   decrypt_document: 'pdf:write',
   optimize_document: 'pdf:write',
   make_accessible: 'pdf:write',
+  sign_document: 'pdf:write',
+  // Changes nothing, but posts a caller-supplied file or URL to the PDF services and spends a credit.
+  validate_pdf_signatures: 'pdf:write',
   fill_form_fields: 'pdf:write',
   // Posts a caller-supplied file or URL to the PDF services and spends credits.
   extract_form_fields: 'pdf:write',

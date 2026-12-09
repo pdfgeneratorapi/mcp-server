@@ -69,6 +69,8 @@ const KEYWORDS: Record<string, string[]> = {
   encrypt_document: ['password', 'protect', 'lock', 'secure'],
   decrypt_document: ['password', 'unlock', 'remove'],
   make_accessible: ['ua', 'a11y', 'tagged'],
+  sign_document: ['esign', 'esignature'],
+  validate_pdf_signatures: ['verify'],
   create_facturx_einvoice: ['zugferd'],
   get_document_signatures: ['signed', 'verify'],
   promote_template_version: ['restore', 'revert', 'rollback', 'publish', 'live'],
@@ -90,16 +92,22 @@ const KEYWORDS: Record<string, string[]> = {
   convert_url_to_pdf: ['website', 'webpage', 'web'],
   generate_qr_code: ['barcode'],
   store_document: ['upload', 'save'],
-  generate_viewer_url: ['view', 'link', 'share'],
+  generate_viewer_url: ['view', 'link', 'share', 'signing', 'prefill', 'signer'],
   share_form: ['link', 'public', 'collect'],
+  create_form: ['signing'],
 };
 
 /**
- * Words an operation's description uses only to say what it does not do, left out of the search
- * so they don't lead to it: Factur-X can't be previewed with testing.
+ * Words an operation's description uses only to say what it does not do, or to name something
+ * else, left out of the search so they don't lead to it: Factur-X can't be previewed with testing;
+ * signing gives the same seal as the Document Viewer and records the signer's details, on a plan;
+ * signature validation's report, at a cost, is the same one get_document_signatures returns for a
+ * stored document.
  */
 const RULED_OUT: Record<string, string[]> = {
   create_facturx_einvoice: ['preview', 'mode', 'testing', 'true', 'not', 'available'],
+  sign_document: ['viewer', 'details', 'plan'],
+  validate_pdf_signatures: ['reports', 'report', 'for', 'get', 'stored', 'cost'],
 };
 
 const ID_WEIGHT = 3;
