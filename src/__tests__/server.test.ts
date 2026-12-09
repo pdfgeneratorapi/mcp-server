@@ -161,7 +161,7 @@ describe('createMcpServer', () => {
 
     it('should use correct server name and version', () => {
       expect(SERVER_NAME).toBe('pdf-generator-api');
-      expect(SERVER_VERSION).toBe('7.0.1');
+      expect(SERVER_VERSION).toBe('7.1.0');
     });
   });
 });
