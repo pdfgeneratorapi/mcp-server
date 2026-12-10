@@ -73,7 +73,7 @@ describe('HTTP Endpoints', () => {
     });
 
     it('should have correct server version', () => {
-      expect(SERVER_VERSION).toBe('7.1.0');
+      expect(SERVER_VERSION).toBe('7.1.1');
     });
   });
 });
