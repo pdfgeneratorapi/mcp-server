@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `make_accessible` lists its seven default steps as the `default` of `options`, and each step carries a short note (`x-enumDescriptions`). For example, `add_tags` rebuilds any existing structure, and `clear_bookmarks` runs only with `clear_structure`. `options` says that only the listed steps run, and that an empty list runs the defaults: until now the API ignored the list and always ran the default steps.
+- `generate_document` and `generate_document_async` say that `make_accessible` applies to PDF output only and is not applied when `testing` is true.
+
 ## 7.1.0 — 2026-12-09
 
 ### Added
