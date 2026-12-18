@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A call that can make the server fetch an address the model chose no longer runs on `read_operation`, which a client may run without asking (PGA-4443). Such a call runs on `call_operation`, so a client that asks before creating something asks first. The level is decided from the arguments, by what they hold, not by looking for addresses: an address can be written in ways a block list misses, such as `http:&#47;&#47;`.
+  - `preview_template` runs on `read_operation` only for a saved template as it is stored: its `id`, and a `version_id`, with no `definition` and no `data`. A preview of a template not saved, with data, or with a field it does not take runs on `call_operation`.
+  - `measure_text` runs on `read_operation` only when no text, font or other field holds a `<` or an `&`, which could start markup with an image or a stylesheet. Any other measure runs on `call_operation`.
+  - `run_builder_tool` with a builder tool that only reads, such as `validate_template`, runs on `read_operation` only when sent with no data. Sent with data, which the template is laid out with, it runs on `call_operation`. A builder tool that changes the template still runs on `update_operation`.
+  - A call sent to the wrong run tool is refused before it reaches the API, with an error naming the tool to use. `search_operations` and `describe_operation` name both tools for these three operations, and the server instructions and the `generate-pdf` prompt run a preview with data on `call_operation`.
+  - `preview_template` and `measure_text` are no longer hinted read-only. The permissions they need are unchanged: `documents:write` for a preview, and `templates:read` for a measure and for a builder tool that only reads.
+
 ## 7.1.1 — 2026-12-10
 
 ### Changed

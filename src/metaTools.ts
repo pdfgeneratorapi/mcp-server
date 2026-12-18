@@ -123,13 +123,13 @@ export const metaTools: Map<string, MetaTool> = new Map([
   }],
   [READ_OPERATION, {
     name: READ_OPERATION,
-    description: `Runs an operation of ${API_REFERENCE} that only reads: one that lists or gets something, a schema, a preview, the service status, or a template builder tool that only reads. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. ${WHICH_RUN_TOOL}`,
+    description: `Runs an operation of ${API_REFERENCE} that only reads: one that lists or gets something, a schema, the service status, a preview of a saved template as it is stored, with no definition and no data, a measure of texts with no < and no &, or a template builder tool that only reads, sent with no data. A preview, a measure or a builder tool given more than that can make the server fetch addresses in it, so it runs with ${CALL_OPERATION}. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. ${WHICH_RUN_TOOL}`,
     inputSchema: runInputSchema,
     annotations: { title: 'Run a Read-Only Operation', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }],
   [CALL_OPERATION, {
     name: CALL_OPERATION,
-    description: `Runs an operation of ${API_REFERENCE} that creates or generates something and changes nothing already stored: create a template, a workspace or a form, copy a template, import a PDF as a template or a form, generate a document, convert HTML or a URL to PDF, work on a PDF (watermark, encrypt, optimize, fill its form fields, sign it or validate its signatures), create an e-invoice or a QR code, or make a link to a document, a form or an editor. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. Ask for a document as a link (output url or viewer) only when the user wants one: a link stores the document for 30 days. To pass a document to another operation, ask for it with output base64, which comes back as text, and give its response value to the other operation as its base64 file. ${WHICH_RUN_TOOL}`,
+    description: `Runs an operation of ${API_REFERENCE} that creates or generates something and changes nothing already stored: create a template, a workspace or a form, copy a template, import a PDF as a template or a form, generate a document, convert HTML or a URL to PDF, work on a PDF (watermark, encrypt, optimize, fill its form fields, sign it or validate its signatures), create an e-invoice or a QR code, or make a link to a document, a form or an editor. It also runs the calls that can make the server fetch an address they give: a preview of a template not saved or with data, a measure of texts with any < or &, and a template builder tool that only reads, sent with data. Give the operation's ID, and every argument it takes inside arguments, as ${DESCRIBE_OPERATION} shows them. Ask for a document as a link (output url or viewer) only when the user wants one: a link stores the document for 30 days. To pass a document to another operation, ask for it with output base64, which comes back as text, and give its response value to the other operation as its base64 file. ${WHICH_RUN_TOOL}`,
     inputSchema: runInputSchema,
     annotations: { title: 'Run a Create Operation', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }],
@@ -222,9 +222,10 @@ const LEVEL_DOES: Record<OperationLevel, string> = {
 const NEWER_RUN_TOOLS = new Set([UPDATE_OPERATION]);
 
 /** Why a run sent to the wrong tool is refused, and the tool to send it to. */
-function wrongRunTool(id: string, level: OperationLevel): string {
+function wrongRunTool(operation: Operation, level: OperationLevel): string {
   const runTool = RUN_TOOL_FOR[level];
-  const message = `"${id}" ${LEVEL_DOES[level]}, so run it with ${runTool}.`;
+  const does = operation.definition.perCall?.does?.[level] ?? LEVEL_DOES[level];
+  const message = `"${operation.id}" ${does}, so run it with ${runTool}.`;
 
   return NEWER_RUN_TOOLS.has(runTool) ? `${message} If ${runTool} is not among your tools, ${OUT_OF_DATE}` : message;
 }
@@ -233,13 +234,9 @@ export function isRunTool(toolName: string): boolean {
   return Object.hasOwn(RUN_TOOL_LEVELS, toolName);
 }
 
-/** The tool that runs an operation. */
+/** The tool that runs an operation, or, for one whose arguments decide, which tool takes which calls. */
 export function runToolOf(operation: Operation): string {
-  const runTool = RUN_TOOL_FOR[operation.level];
-
-  return operation.definition.readOnlyCall && runTool !== READ_OPERATION
-    ? `${runTool}, or ${READ_OPERATION} for a call that only reads`
-    : runTool;
+  return operation.definition.perCall?.runWith ?? RUN_TOOL_FOR[operation.level];
 }
 
 /** The operations a grant may run: all of them when scopes are not enforced. */
@@ -392,7 +389,7 @@ export function resolveRun(toolName: string, args: JsonObject): RunResolution {
   // operation above it would skip the client's confirmation, and one below it would be asked
   // about as if it changed or deleted something.
   if (level !== (isRunTool(toolName) ? RUN_TOOL_LEVELS[toolName] : 'read')) {
-    return { refusal: 'wrong_run_tool', message: wrongRunTool(id, level) };
+    return { refusal: 'wrong_run_tool', message: wrongRunTool(operation, level) };
   }
 
   return { operation, args: operationArgs };

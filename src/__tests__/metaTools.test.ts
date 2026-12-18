@@ -127,12 +127,13 @@ describe('the meta-tools', () => {
 
   it('name the tool that runs each operation', () => {
     expect(runToolOf(operation('get_templates'))).toBe('read_operation');
-    expect(runToolOf(operation('preview_template'))).toBe('read_operation');
+    expect(runToolOf(operation('preview_template'))).toBe('call_operation, or read_operation for a saved template with no definition and no data');
+    expect(runToolOf(operation('measure_text'))).toBe('call_operation, or read_operation for texts with no < and no &');
     expect(runToolOf(operation('delete_template'))).toBe('delete_operation');
     expect(runToolOf(operation('convert_html_to_pdf'))).toBe('call_operation');
     expect(runToolOf(operation('update_template'))).toBe('update_operation');
     expect(runToolOf(operation('promote_template_version'))).toBe('update_operation');
-    expect(runToolOf(operation('run_builder_tool'))).toBe('update_operation, or read_operation for a call that only reads');
+    expect(runToolOf(operation('run_builder_tool'))).toBe('read_operation, call_operation when it sends data, or update_operation when the builder tool changes the template');
   });
 });
 
@@ -387,7 +388,8 @@ describe('resolveRun', () => {
   const RUN_TOOLS = [READ_OPERATION, CALL_OPERATION, UPDATE_OPERATION, DELETE_OPERATION];
   const LEVEL_EXAMPLES: [string, string][] = [
     ['get_templates', 'read_operation'],
-    ['preview_template', 'read_operation'],
+    ['preview_template', 'call_operation'],
+    ['measure_text', 'call_operation'],
     ['generate_document', 'call_operation'],
     ['copy_template', 'call_operation'],
     ['update_template', 'update_operation'],
@@ -632,7 +634,7 @@ describe('the server', () => {
     expect(read.isError).toBe(true);
     expect(textOf(read as any)).toBe(`Error: There is no tool "get_templates": it is an operation. ${staleList} Otherwise, run it with read_operation, with the arguments describe_operation shows for it.`);
     expect(textOf(call as any)).toBe(`Error: There is no tool "delete_template": it is an operation. ${staleList} Otherwise, run it with delete_operation, with the arguments describe_operation shows for it.`);
-    expect(textOf(builder as any)).toBe(`Error: There is no tool "run_builder_tool": it is an operation. ${staleList} Otherwise, run it with update_operation, or read_operation for a call that only reads, with the arguments describe_operation shows for it.`);
+    expect(textOf(builder as any)).toBe(`Error: There is no tool "run_builder_tool": it is an operation. ${staleList} Otherwise, run it with read_operation, call_operation when it sends data, or update_operation when the builder tool changes the template, with the arguments describe_operation shows for it.`);
     expect(mockAxios).not.toHaveBeenCalled();
   });
 

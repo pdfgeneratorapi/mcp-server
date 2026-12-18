@@ -121,16 +121,21 @@ export function requiredScope(toolName: string): string | null {
   return TOOL_SCOPES[toolName] ?? null;
 }
 
+/** The levels of a call that changes or deletes something stored. */
+const CHANGING_LEVELS: ReadonlySet<string> = new Set(['update', 'delete']);
+
 /**
- * The scope one call needs: an operation's own scope, except that a call which changes something,
- * of an operation whose arguments decide whether it does, needs the write scope of its family.
- * Running a builder tool that changes the template needs templates:write.
+ * The scope one call needs: an operation's own scope, except that a call which changes something
+ * stored, of an operation whose arguments decide whether it does, needs the write scope of its
+ * family. Running a builder tool that changes the template needs templates:write. A call that only
+ * lays something out, such as validate_template with data, changes nothing and keeps the
+ * operation's own scope, though it runs with call_operation.
  */
 export function requiredScopeForCall(toolName: string, args: Record<string, unknown> = {}): string | null {
   const scope = requiredScope(toolName);
-  const readOnlyCall = catalogue.get(toolName)?.readOnlyCall;
+  const perCall = catalogue.get(toolName)?.perCall;
 
-  if (scope === null || !readOnlyCall || readOnlyCall(args)) {
+  if (scope === null || !perCall || !CHANGING_LEVELS.has(perCall.level(args))) {
     return scope;
   }
 
