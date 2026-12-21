@@ -28,8 +28,13 @@ beforeEach(() => {
 });
 
 describe('preview_template', () => {
-  it('is in the catalogue', () => {
-    expect(catalogue.get(PREVIEW_TEMPLATE)).toBe(previewTemplate);
+  it('is in the catalogue, with each call run with the tool for what it can fetch', () => {
+    expect(catalogue.get(PREVIEW_TEMPLATE)).toEqual({
+      ...previewTemplate,
+      description: expect.stringMatching(/^[\s\S]+ A preview of a saved template as it is stored[\s\S]+runs with call_operation\.$/),
+      perCall: expect.objectContaining({ level: expect.any(Function) }),
+    });
+    expect(catalogue.get(PREVIEW_TEMPLATE)!.description.startsWith(previewTemplate.description)).toBe(true);
   });
 
   it('posts the template to the preview route of the API', async () => {

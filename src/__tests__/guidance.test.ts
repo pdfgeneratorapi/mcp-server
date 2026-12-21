@@ -92,7 +92,7 @@ describe('the run_builder_tool description', () => {
   it('says which run tool a builder tool takes, from its mutates_template', () => {
     const { description } = operations.get('run_builder_tool')!.definition;
 
-    expect(description).toContain('A builder tool whose mutates_template is false, as list_builder_tools gives it, only reads: run it with read_operation. One that changes the template runs with update_operation.');
+    expect(description).toContain('A builder tool whose mutates_template is false, as list_builder_tools gives it, only reads: run it with read_operation, or with call_operation when you send data: validate_template lays the template out with the data, which can make the server fetch the addresses in it. One that changes the template runs with update_operation.');
     expect(unknownNames(description).filter(name => name !== 'mutates_template')).toEqual([]);
   });
 });
@@ -134,13 +134,13 @@ describe('the prompts', () => {
   it('previews the filled template, and generates the document only when the user asks for it', async () => {
     const text = await promptText('generate-pdf', { templateId: '42' });
 
-    expect(text).toBe('Generate a PDF document using template ID 42. First run get_template_data with read_operation and templateId 42 to see the data fields the template uses. Then show the template filled with data for those fields: run preview_template with read_operation, which shows up to 3 pages as images, free and stored nowhere. Run generate_document with call_operation only when I want the document itself, with the output I ask for. describe_operation shows the arguments of each.');
+    expect(text).toBe('Generate a PDF document using template ID 42. First run get_template_data with read_operation and templateId 42 to see the data fields the template uses. Then show the template filled with data for those fields: run preview_template with call_operation, which shows up to 3 pages as images, free and stored nowhere. Run generate_document with call_operation only when I want the document itself, with the output I ask for. describe_operation shows the arguments of each.');
   });
 
   it('generates the document after the preview, with the output the user names', async () => {
     const text = await promptText('generate-pdf', { templateId: '42', outputFormat: 'url' });
 
-    expect(text).toContain('run preview_template with read_operation');
+    expect(text).toContain('run preview_template with call_operation');
     expect(text).toContain('Then run generate_document with call_operation, with the template ID, the same data and output "url".');
   });
 });

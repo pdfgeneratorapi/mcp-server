@@ -26,7 +26,8 @@ export const toolAnnotations: Record<string, ToolAnnotations> = {
     get_template_schema:                  { title: "Get Template JSON Schema",            readOnlyHint: true,  destructiveHint: false, idempotentHint: true,  openWorldHint: true },
     import_template:                     { title: "Import PDF as Template",              readOnlyHint: false, destructiveHint: false,                        openWorldHint: true },
     validate_template:                   { title: "Validate Template Configuration",     readOnlyHint: true,  destructiveHint: false, idempotentHint: true,  openWorldHint: true },
-    measure_text:                        { title: "Measure Text",                       readOnlyHint: true,  destructiveHint: false, idempotentHint: true,  openWorldHint: true },
+    // Text with markup can make the server fetch an address, so a call reads only when its texts are plain (fetchingCalls.ts).
+    measure_text:                        { title: "Measure Text",                       readOnlyHint: false, destructiveHint: false, idempotentHint: true,  openWorldHint: true },
     get_template:                        { title: "Get Template Details",                readOnlyHint: true,  destructiveHint: false, idempotentHint: true,  openWorldHint: true },
     update_template:                     { title: "Update Template",                     readOnlyHint: false, destructiveHint: false, idempotentHint: true,  openWorldHint: true },
     delete_template:                     { title: "Delete Template",                     readOnlyHint: false, destructiveHint: true,  idempotentHint: true,  openWorldHint: true },
@@ -80,6 +81,7 @@ export const toolAnnotations: Record<string, ToolAnnotations> = {
     list_builder_tools:                  { title: "List Template Builder Tools",        readOnlyHint: true,  destructiveHint: false, idempotentHint: true,  openWorldHint: true },
     // Changes are saved as template versions, so a removed component can be restored.
     run_builder_tool:                    { title: "Run Template Builder Tool",          readOnlyHint: false, destructiveHint: false,                        openWorldHint: true },
-    preview_template:                    { title: "Preview Template Pages",             readOnlyHint: true,  destructiveHint: false, idempotentHint: true,  openWorldHint: true },
+    // A definition or data can make the server fetch an address, so a call reads only for a saved template as stored (fetchingCalls.ts).
+    preview_template:                    { title: "Preview Template Pages",             readOnlyHint: false, destructiveHint: false, idempotentHint: true,  openWorldHint: true },
     show_pdf_pages:                      { title: "Show PDF Pages",                     readOnlyHint: false, destructiveHint: false,                        openWorldHint: true },
 };

@@ -64,7 +64,7 @@ describe('the operation index', () => {
 
   it('takes the title and the level from the annotations: read-only, destructive, or neither', () => {
     expect(operation('get_templates')).toMatchObject({ title: 'List Templates', level: 'read' });
-    expect(operation('preview_template')).toMatchObject({ title: 'Preview Template Pages', level: 'read' });
+    expect(operation('preview_template')).toMatchObject({ title: 'Preview Template Pages', level: 'create' });
     expect(operation('generate_document')).toMatchObject({ title: 'Generate PDF Document', level: 'create' });
     expect(operation('update_template')).toMatchObject({ title: 'Update Template', level: 'update' });
     expect(operation('delete_template')).toMatchObject({ title: 'Delete Template', level: 'delete' });
@@ -82,9 +82,9 @@ describe('the operation index', () => {
       'create_einvoice', 'create_facturx_einvoice', 'create_form', 'create_template', 'create_workspace',
       'create_xrechnung_einvoice', 'decrypt_document', 'encrypt_document', 'extract_form_fields', 'fill_form_fields',
       'generate_document', 'generate_document_async', 'generate_document_batch', 'generate_document_batch_async',
-      'generate_qr_code', 'generate_viewer_url', 'import_form', 'import_template', 'make_accessible', 'open_editor',
-      'open_form_builder', 'open_form_builder_for_existing_form', 'optimize_document', 'share_form', 'show_pdf_pages',
-      'sign_document', 'store_document', 'validate_pdf_signatures',
+      'generate_qr_code', 'generate_viewer_url', 'import_form', 'import_template', 'make_accessible', 'measure_text',
+      'open_editor', 'open_form_builder', 'open_form_builder_for_existing_form', 'optimize_document', 'preview_template',
+      'share_form', 'show_pdf_pages', 'sign_document', 'store_document', 'validate_pdf_signatures',
     ]],
     ['update', ['promote_template_version', 'run_builder_tool', 'update_form', 'update_template']],
     ['delete', ['delete_document', 'delete_form', 'delete_template', 'delete_template_version', 'delete_workspace']],
@@ -119,6 +119,59 @@ describe('what one call does', () => {
     [42, 'update'],
   ])('is a read for a builder run of %s only when the builder tool only reads: %s', (tool, level) => {
     expect(callLevel(operation('run_builder_tool'), { template_id: 1, tool })).toBe(level);
+  });
+
+  /**
+   * A builder tool that only reads lays the template out with the data it is sent, and the server
+   * fetches the addresses in it, so with data it runs as a create (PGA-4443).
+   */
+  it.each([
+    [{}, 'read'],
+    [{ requestBody: null }, 'read'],
+    [{ requestBody: {} }, 'read'],
+    [{ requestBody: { data: null } }, 'read'],
+    [{ requestBody: { data: {} } }, 'read'],
+    [{ requestBody: { data: [] } }, 'read'],
+    [{ requestBody: { data: { logo: 'http://169.254.169.254/latest' } } }, 'create'],
+    [{ requestBody: { data: [{ name: 'Ann' }] } }, 'create'],
+    [{ requestBody: { data: 'text' } }, 'create'],
+    [{ requestBody: 'text' }, 'create'],
+  ])('is a read for validate_template sent %j only when it sends no data: %s', (args, level) => {
+    expect(callLevel(operation('run_builder_tool'), { template_id: 1, tool: 'validate_template', ...args })).toBe(level);
+  });
+
+  it('is an update for a builder tool that changes the template, with data or without', () => {
+    expect(callLevel(operation('run_builder_tool'), { template_id: 1, tool: 'add_component', requestBody: { data: { a: 1 } } })).toBe('update');
+  });
+
+  it.each([
+    [{ requestBody: { template: { id: 42 } } }, 'read'],
+    [{ requestBody: { template: { id: 42, version_id: 7 }, pages: '1-2', resolution: 120 } }, 'read'],
+    [{ requestBody: { template: { id: 42, version_id: null, data: {} } } }, 'read'],
+    [{ requestBody: { template: { id: 42, data: [] } } }, 'read'],
+    [{ requestBody: { template: { id: 42, data: { logo: 'http://example.test/a.png' } } } }, 'create'],
+    [{ requestBody: { template: { definition: { pages: [] } } } }, 'create'],
+    [{ requestBody: { template: { id: 42, definition: { pages: [] } } } }, 'create'],
+    [{ requestBody: { template: { id: '42' } } }, 'create'],
+    [{ requestBody: { template: { id: 42 }, extra: 1 } }, 'create'],
+    [{ requestBody: { template: { id: 42 } }, other: 1 }, 'create'],
+    [{ requestBody: { template: { id: 42 }, pages: ['1'] } }, 'create'],
+    [{}, 'create'],
+  ])('is a read for preview_template sent %j only for a saved template as it is stored: %s', (args, level) => {
+    expect(callLevel(operation('preview_template'), args)).toBe(level);
+  });
+
+  it.each([
+    [{ requestBody: { texts: [{ text: 'Total: 42 EUR', width: 50 }], unit: 'mm' } }, 'read'],
+    [{ requestBody: { texts: [{ text: 'a > b', width: 50, fontFamily: 'Open Sans' }] } }, 'read'],
+    [{ requestBody: { texts: [{ text: '<b>Total</b>', width: 50 }] } }, 'create'],
+    [{ requestBody: { texts: [{ text: 'Tom &amp; Jerry', width: 50 }] } }, 'create'],
+    [{ requestBody: { texts: [{ text: 'x', width: 50, fontFamily: '<img src=x>' }] } }, 'create'],
+    [{ requestBody: { texts: [{ text: 'x', width: 50, style: 'x' }] } }, 'create'],
+    [{ requestBody: { texts: 'plain' } }, 'create'],
+    [{}, 'create'],
+  ])('is a read for measure_text sent %j only for texts with no < and no &: %s', (args, level) => {
+    expect(callLevel(operation('measure_text'), args)).toBe(level);
   });
 });
 

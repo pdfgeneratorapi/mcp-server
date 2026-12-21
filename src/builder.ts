@@ -5,7 +5,9 @@
  * only when it builds a template.
  */
 import type { JsonObject, McpToolDefinition } from './types.js';
+import type { OperationLevel } from './operations.js';
 import { BUILDER_BASE_URL } from './config.js';
+import { isNoData, isObject } from './fetchingCalls.js';
 
 export const GET_BUILDER_GUIDE = 'get_builder_guide';
 export const LIST_BUILDER_TOOLS = 'list_builder_tools';
@@ -27,6 +29,22 @@ const READ_ONLY_BUILDER_TOOLS = new Set([
 
 export function builderToolChangesTemplate(tool: unknown): boolean {
   return !(typeof tool === 'string' && READ_ONLY_BUILDER_TOOLS.has(tool));
+}
+
+/**
+ * A builder tool that changes the template is an update. One that only reads is a read, unless it
+ * is sent data: validate_template lays the template out with it, and the renderer fetches the
+ * addresses in it, so such a call is a create, run with call_operation. Any data counts, whichever
+ * tool it is sent with, so a read-only tool that lays out what it is sent stays covered.
+ */
+export function builderCallLevel(args: JsonObject): OperationLevel {
+  if (builderToolChangesTemplate(args.tool)) {
+    return 'update';
+  }
+
+  const body = args.requestBody;
+
+  return body == null || (isObject(body) && isNoData(body.data)) ? 'read' : 'create';
 }
 
 export const builderToolDefinitionMap: Map<string, McpToolDefinition> = new Map([
@@ -52,7 +70,7 @@ export const builderToolDefinitionMap: Map<string, McpToolDefinition> = new Map(
   }],
   [RUN_BUILDER_TOOL, {
     name: RUN_BUILDER_TOOL,
-    description: `Runs one template builder tool on a template: read its structure, add, patch, move or remove components, pages, table rows and columns, or validate it. Take the tool name and its arguments from ${LIST_BUILDER_TOOLS}, and build as ${GET_BUILDER_GUIDE} describes. A builder tool whose mutates_template is false, as ${LIST_BUILDER_TOOLS} gives it, only reads: run it with read_operation. One that changes the template runs with update_operation. Every change is saved at once and creates a template version.`,
+    description: `Runs one template builder tool on a template: read its structure, add, patch, move or remove components, pages, table rows and columns, or validate it. Take the tool name and its arguments from ${LIST_BUILDER_TOOLS}, and build as ${GET_BUILDER_GUIDE} describes. A builder tool whose mutates_template is false, as ${LIST_BUILDER_TOOLS} gives it, only reads: run it with read_operation, or with call_operation when you send data: validate_template lays the template out with the data, which can make the server fetch the addresses in it. One that changes the template runs with update_operation. Every change is saved at once and creates a template version.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -64,7 +82,7 @@ export const builderToolDefinitionMap: Map<string, McpToolDefinition> = new Map(
             arguments: { type: 'object', description: 'Arguments for the builder tool, matching its input schema.' },
             data: {
               type: 'object',
-              description: 'Sample data for the template\'s placeholders. Send it with validate_template so it can report placeholders with nothing behind them.',
+              description: 'Sample data for the template\'s placeholders. Send it with validate_template so it can report placeholders with nothing behind them. A call with data runs with call_operation.',
             },
           },
           description: 'The builder tool\'s arguments, and optionally the sample data.',
@@ -77,6 +95,10 @@ export const builderToolDefinitionMap: Map<string, McpToolDefinition> = new Map(
     executionParameters: [{ name: 'template_id', in: 'path' }, { name: 'tool', in: 'path' }],
     requestBodyContentType: 'application/json',
     baseUrl: BUILDER_BASE_URL,
-    readOnlyCall: (args: JsonObject) => !builderToolChangesTemplate(args.tool),
+    perCall: {
+      level: builderCallLevel,
+      runWith: 'read_operation, call_operation when it sends data, or update_operation when the builder tool changes the template',
+      does: { create: 'with data can make the server fetch an address in it' },
+    },
   }],
 ]);

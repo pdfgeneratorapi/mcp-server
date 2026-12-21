@@ -236,17 +236,11 @@ const index: Map<string, IndexedOperation> = new Map(
 );
 
 /**
- * What one call does: the operation's level, or, for an operation whose arguments decide, a read
- * when the call only reads.
+ * What one call does: the operation's level, or, for an operation whose arguments decide, the
+ * level they give.
  */
 export function callLevel(operation: Operation, args: Record<string, unknown> = {}): OperationLevel {
-  const { readOnlyCall } = operation.definition;
-
-  if (readOnlyCall) {
-    return readOnlyCall(args) ? 'read' : operation.level;
-  }
-
-  return operation.level;
+  return operation.definition.perCall?.level(args) ?? operation.level;
 }
 
 /** 1 for the same word, less for a plural or a prefix, 0 for anything else. */
