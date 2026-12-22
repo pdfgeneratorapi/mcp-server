@@ -128,7 +128,7 @@ describe('the meta-tools', () => {
   it('name the tool that runs each operation', () => {
     expect(runToolOf(operation('get_templates'))).toBe('read_operation');
     expect(runToolOf(operation('preview_template'))).toBe('call_operation, or read_operation for a saved template with no definition and no data');
-    expect(runToolOf(operation('measure_text'))).toBe('call_operation, or read_operation for texts with no < and no &');
+    expect(runToolOf(operation('measure_text'))).toBe('call_operation, or read_operation for texts with no <, & or {%');
     expect(runToolOf(operation('delete_template'))).toBe('delete_operation');
     expect(runToolOf(operation('convert_html_to_pdf'))).toBe('call_operation');
     expect(runToolOf(operation('update_template'))).toBe('update_operation');

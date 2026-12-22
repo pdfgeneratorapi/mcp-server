@@ -152,7 +152,13 @@ describe('what one call does', () => {
     [{ requestBody: { template: { id: 42, data: { logo: 'http://example.test/a.png' } } } }, 'create'],
     [{ requestBody: { template: { definition: { pages: [] } } } }, 'create'],
     [{ requestBody: { template: { id: 42, definition: { pages: [] } } } }, 'create'],
-    [{ requestBody: { template: { id: '42' } } }, 'create'],
+    // Validation answers a wrong type on the tool the call was sent to (PGA-4511)
+    [{ requestBody: { template: { id: '42' } } }, 'read'],
+    [{ requestBody: { template: { id: 42.5, version_id: '7' } } }, 'read'],
+    [{ requestBody: { template: { id: { url: 'http://example.test/a.json' } } } }, 'create'],
+    [{ requestBody: { template: { id: 42, version_id: ['7'] } } }, 'create'],
+    [{ requestBody: { template: { id: null } } }, 'create'],
+    [{ requestBody: { template: {} } }, 'create'],
     [{ requestBody: { template: { id: 42 }, extra: 1 } }, 'create'],
     [{ requestBody: { template: { id: 42 } }, other: 1 }, 'create'],
     [{ requestBody: { template: { id: 42 }, pages: ['1'] } }, 'create'],
@@ -168,9 +174,13 @@ describe('what one call does', () => {
     [{ requestBody: { texts: [{ text: 'Tom &amp; Jerry', width: 50 }] } }, 'create'],
     [{ requestBody: { texts: [{ text: 'x', width: 50, fontFamily: '<img src=x>' }] } }, 'create'],
     [{ requestBody: { texts: [{ text: 'x', width: 50, style: 'x' }] } }, 'create'],
+    [{ requestBody: { texts: [{ text: '{name}: 50%', width: 50 }] } }, 'read'],
+    [{ requestBody: { texts: [{ text: '{% \'\\x3cimg src=x\\x3e\' %}', width: 50 }] } }, 'create'],
+    [{ requestBody: { texts: [{ text: 'Total {% 1 + 1 %}', width: 50 }] } }, 'create'],
+    [{ requestBody: { texts: [{ text: 'x', width: 50, fontFamily: '{% f %}' }] } }, 'create'],
     [{ requestBody: { texts: 'plain' } }, 'create'],
     [{}, 'create'],
-  ])('is a read for measure_text sent %j only for texts with no < and no &: %s', (args, level) => {
+  ])('is a read for measure_text sent %j only for texts with no <, & or {%: %s', (args, level) => {
     expect(callLevel(operation('measure_text'), args)).toBe(level);
   });
 });

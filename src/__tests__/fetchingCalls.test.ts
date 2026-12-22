@@ -66,6 +66,9 @@ const FETCHING: [string, string, Record<string, unknown>][] = [
   ['measure_text with a remote stylesheet', 'measure_text', measure(`<link rel="stylesheet" href="${EXFIL}"><p>x</p>`)],
   ['measure_text with an address written in entities', 'measure_text', measure('&lt;img src="http:&#47;&#47;host.docker.internal:18438/p.png"&gt;')],
   ['measure_text with markup in its font', 'measure_text', measure('Total', { fontFamily: `<img src="${EXFIL}">` })],
+  // PGA-4511: no < and no &, but the generator evaluates the expression into <p>x<img src=...></p>
+  ['measure_text with an expression that builds markup', 'measure_text', measure(`{% '\\x3cp\\x3ex\\x3cimg src="${EXFIL}"/\\x3e\\x3c/p\\x3e' %}`)],
+  ['measure_text with an expression in its font', 'measure_text', measure('Total', { fontFamily: '{% \'\\074b\\076\' %}' })],
   ['validate_template with data', 'run_builder_tool', { template_id: 7, tool: 'validate_template', requestBody: { data: { logo: EXFIL } } }],
 ];
 
@@ -110,6 +113,37 @@ describe('read_operation', () => {
     expect((mockAxios.mock.calls[0][0] as any)).toMatchObject({ method: 'POST', url, data: (args as any).requestBody });
   });
 
+  // PGA-4511: the id names a stored template whatever its type, so the call is answered where it
+  // was sent, instead of on call_operation after a refusal here.
+  it.each([
+    ['an id', { template: { id: '42' } }, 'requestBody.template.id'],
+    ['a version_id', { template: { id: 42, version_id: '7' } }, 'requestBody.template.version_id'],
+  ])('answers a preview of a saved template with %s of the wrong type with the validation error', async (_, requestBody, field) => {
+    const result = await run(READ_OPERATION, 'preview_template', { requestBody });
+
+    expect(mockAxios).not.toHaveBeenCalled();
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(/^Invalid arguments for tool 'preview_template': /);
+    expect(textOf(result)).toContain(field);
+    expect(textOf(result)).not.toContain('call_operation');
+  });
+
+  // PGA-4511: the level check takes a null field as one left out; validation then refuses the
+  // null, so the call is answered here and sends nothing.
+  it.each([
+    ['preview_template', { requestBody: { template: { id: 42, definition: null } } }, 'requestBody.template.definition'],
+    ['preview_template', { requestBody: { template: { id: 42, data: null } } }, 'requestBody.template.data'],
+    ['measure_text', measure('Total', { fontFamily: null }), 'requestBody.texts.0.fontFamily'],
+    ['measure_text', { requestBody: { unit: null, texts: [{ text: 'Total', width: 5, fontSize: 12 }] } }, 'requestBody.unit'],
+  ])('answers %s with a field sent as null with the validation error, and sends nothing: %j', async (id, args, field) => {
+    const result = await run(READ_OPERATION, id, args);
+
+    expect(mockAxios).not.toHaveBeenCalled();
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(new RegExp(`^Invalid arguments for tool '${id}': `));
+    expect(textOf(result)).toContain(field);
+  });
+
   it('runs validate_template with no data', async () => {
     const result = await run(READ_OPERATION, 'run_builder_tool', { template_id: 7, tool: 'validate_template' });
 
@@ -129,7 +163,7 @@ describe('call_operation', () => {
 
   it.each([
     ['preview_template', { requestBody: { template: { id: 42 } } }, '"preview_template" of a saved template as it is stored, with no definition and no data, only reads, so run it with read_operation.'],
-    ['measure_text', measure('Total'), '"measure_text" of texts with no < and no & only reads, so run it with read_operation.'],
+    ['measure_text', measure('Total'), '"measure_text" of texts with no <, & or {% only reads, so run it with read_operation.'],
     ['run_builder_tool', { template_id: 7, tool: 'validate_template' }, '"run_builder_tool" only reads, so run it with read_operation.'],
   ])('refuses %s that only reads, naming read_operation', async (id, args, message) => {
     const result = await run(CALL_OPERATION, id, args);
@@ -170,9 +204,14 @@ describe('the allow list', () => {
     [42, true],
     [null, true],
     [['a', { b: 'c' }], true],
+    ['{name} costs 50%', true],
+    ['{ % spaced }', true],
     ['<b>', false],
     ['&lt;', false],
     ['&#60;', false],
+    ['{% 1 + 1 %}', false],
+    ['Total {%', false],
+    [{ '{%': 'ok' }, false],
     [{ nested: ['ok', 'x<y'] }, false],
     [{ 'field<': 'ok' }, false],
     [{ 'a&b': 'ok' }, false],

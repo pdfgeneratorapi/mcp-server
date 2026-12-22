@@ -1,6 +1,12 @@
 # Changelog
 
-## 7.2.0 — 2026-12-21
+## Unreleased
+
+### Fixed
+
+- `measure_text` runs on `read_operation` only when no text, font or other field holds a `{%` either (PGA-4511). A `{%` opens a template expression, which can build markup with an image or a stylesheet out of text with no `<` and no `&`, such as `{% '\x3cimg ...\x3e' %}`. Such a measure runs on `call_operation`, as one with a `<` or an `&` does.
+- `preview_template` of a saved template sent to `read_operation` with an `id` or `version_id` of the wrong type, such as `"42"`, is answered with the validation error on `read_operation`. It was sent to `call_operation` first, only to be refused there for the same type.
+- The server instructions say that a preview of a saved template by its `id` runs on `read_operation` with no `definition` and no `data`, not by its `id` alone: a `version_id`, `pages` and `resolution` are taken too.
 
 ### Fixed
 

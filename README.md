@@ -102,7 +102,7 @@ The server lists six tools and reaches every operation through them, so a client
 - `search_operations` finds the operations for a task, and shows each one's ID, the tool that runs it and how many tokens describing it costs.
 - `describe_operation` returns what the operations a client is about to run take, with example arguments.
 - `read_operation` runs an operation that only reads, `call_operation` one that creates or generates something, `update_operation` one that changes or replaces something stored, and `delete_operation` one that deletes something. Each runs that kind of operation and no other, and is hinted so: `read_operation` read-only, `update_operation` and `delete_operation` destructive. A client can then run reads without asking, and ask before anything stored is changed or deleted.
-- A call that can make the server fetch an address it gives is not a read. `preview_template`, `measure_text` and `run_builder_tool` lay out what they are given, and the renderer loads the images and stylesheets in it, so their arguments decide the tool: a preview of a saved template as it is stored, a measure of texts with no `<` and no `&`, and a builder tool that only reads, sent with no data, run with `read_operation`; anything more runs with `call_operation`.
+- A call that can make the server fetch an address it gives is not a read. `preview_template`, `measure_text` and `run_builder_tool` lay out what they are given, and the renderer loads the images and stylesheets in it, so their arguments decide the tool: a preview of a saved template as it is stored, a measure of texts with no `<`, `&` or `{%`, and a builder tool that only reads, sent with no data, run with `read_operation`; anything more runs with `call_operation`.
 
 The operations:
 
