@@ -8,6 +8,8 @@
 - `preview_template` of a saved template sent to `read_operation` with an `id` or `version_id` of the wrong type, such as `"42"`, is answered with the validation error on `read_operation`. It was sent to `call_operation` first, only to be refused there for the same type.
 - The server instructions say that a preview of a saved template by its `id` runs on `read_operation` with no `definition` and no `data`, not by its `id` alone: a `version_id`, `pages` and `resolution` are taken too.
 
+## 7.2.0 — 2026-12-21
+
 ### Fixed
 
 - A call that can make the server fetch an address the model chose no longer runs on `read_operation`, which a client may run without asking (PGA-4443). Such a call runs on `call_operation`, so a client that asks before creating something asks first. The level is decided from the arguments, by what they hold, not by looking for addresses: an address can be written in ways a block list misses, such as `http:&#47;&#47;`.

@@ -120,7 +120,7 @@ const FETCHING_CALLS: Record<string, { perCall: PerCallLevel; runsWith: string }
         create: 'of a template not saved, with data, or with a field it does not take, can make the server fetch an address',
       },
     },
-    runsWith: 'A preview of a saved template as it is stored, by its `id` and `version_id` alone, only reads, and runs with read_operation. A `definition` or `data` can make the server fetch the addresses in them, so a preview with either runs with call_operation.',
+    runsWith: 'A preview of a saved template as it is stored, by its `id` with no `definition` and no `data` (a `version_id`, `pages` and `resolution` are taken too), only reads, and runs with read_operation. A `definition` or `data` can make the server fetch the addresses in them, so a preview with either runs with call_operation.',
   },
   [MEASURE_TEXT]: {
     perCall: {
