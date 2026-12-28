@@ -71,11 +71,21 @@ describe('granted scopes', () => {
 
 describe('may call a tool', () => {
   /**
-   * Tokens issued before scopes existed, and stdio, carry no scope claim; they keep the
-   * full privilege they have always had.
+   * A grant names what it allows (a full consent names every scope), so a token whose scopes
+   * claim is empty was granted nothing.
    */
-  it('allows everything for a token that carries no scopes', () => {
-    expect(mayCallTool('delete_workspace', []).allowed).toBe(true);
+  it('refuses a scoped tool to a token that carries no scopes', () => {
+    expect(mayCallTool('delete_workspace', [])).toEqual({ allowed: false, required: 'workspaces:delete' });
+    expect(mayCallTool('get_templates', [])).toEqual({ allowed: false, required: 'templates:read' });
+  });
+
+  it('allows a tool that needs no scope to a token that carries no scopes', () => {
+    expect(mayCallTool('get_status', []).allowed).toBe(true);
+  });
+
+  /** stdio has no OAuth grant and runs with the configured API key, as it always has. */
+  it('allows everything without an OAuth grant', () => {
+    expect(mayCallTool('delete_workspace', null)).toEqual({ allowed: true, required: 'workspaces:delete' });
   });
 
   it('allows a tool the granted scope covers', () => {
@@ -107,8 +117,13 @@ describe('the visible tools', () => {
     expect(visible).not.toContain('generate_document');
   });
 
-  it('shows everything to a token without scopes', () => {
-    expect(visibleTools([]).length).toBe(catalogue.size);
+  it('shows a token without scopes only the tools that need none', () => {
+    expect(visibleTools([])).toEqual([...catalogue.keys()].filter(tool => requiredScope(tool) === null));
+    expect(visibleTools([])).toContain('get_status');
+  });
+
+  it('shows everything without an OAuth grant', () => {
+    expect(visibleTools(null).length).toBe(catalogue.size);
   });
 });
 

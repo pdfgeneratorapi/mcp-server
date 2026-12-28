@@ -66,11 +66,11 @@ export async function executeApiTool(
     try {
         const zodSchema = getZodSchemaFromJsonSchema(definition.inputSchema, toolName);
         const argsToParse = (typeof toolArgs === 'object' && toolArgs !== null) ? toolArgs : {};
-        validatedArgs = zodSchema.parse(argsToParse);
+        validatedArgs = zodSchema.parse(argsToParse, { errorMap: limitIssues() });
     } catch (error: unknown) {
-        if (error instanceof ZodError) {
-            const validationErrorMessage = `Invalid arguments for tool '${toolName}': ${describeIssues(error.issues).join(', ')}`;
-            return { content: [{ type: 'text', text: validationErrorMessage }], isError: true };
+        if (error instanceof ZodError || error instanceof InvalidArgumentsError) {
+            const reason = error instanceof ZodError ? describeIssues(error.issues).join(', ') : error.message;
+            return { content: [{ type: 'text', text: `Invalid arguments for tool '${toolName}': ${reason}` }], isError: true };
         } else {
              const errorMessage = error instanceof Error ? error.message : String(error);
              return { content: [{ type: 'text', text: `Internal error during validation setup: ${errorMessage}` }], isError: true };
@@ -582,11 +582,11 @@ export function lengthOf(value: string): number {
 /**
  * json-schema-to-zod writes minLength and maxLength as zod's `.min()` and `.max()`, which count
  * UTF-16 code units, so a name of emoji was refused at half its limit. The API counts code points,
- * and so does this check, through lengthOf, with zod's own issue codes and messages. It counts the
- * value as sent, as the format and pattern checks see it: the API trims a string first, so a value
- * padded with whitespace past its limit is refused here. A plain string only: one with another
- * keyword or a length that is not a whole number is left to the library, and a nullable one comes
- * back here without its nullable.
+ * and so does this check, through lengthOf, with zod's own issue codes. It gives no message, so zod
+ * writes it and limitIssues counts it. It counts the value as sent, as the format and pattern checks
+ * see it: the API trims a string first, so a value padded with whitespace past its limit is refused
+ * here. A plain string only: one with another keyword or a length that is not a whole number is left
+ * to the library, and a nullable one comes back here without its nullable.
  */
 const lengthInCharacters: ParserOverride = (schema) => {
     const { minLength, maxLength, ...rest } = schema;
@@ -598,8 +598,8 @@ const lengthInCharacters: ParserOverride = (schema) => {
     }
 
     const checks = [
-        minLength === undefined ? '' : `if (length < ${minLength}) context.addIssue({ code: 'too_small', minimum: ${minLength}, type: 'string', inclusive: true, exact: false, message: 'String must contain at least ${minLength} character(s)' });`,
-        maxLength === undefined ? '' : `if (length > ${maxLength}) context.addIssue({ code: 'too_big', maximum: ${maxLength}, type: 'string', inclusive: true, exact: false, message: 'String must contain at most ${maxLength} character(s)' });`,
+        minLength === undefined ? '' : `if (length < ${minLength}) context.addIssue({ code: 'too_small', minimum: ${minLength}, type: 'string', inclusive: true, exact: false });`,
+        maxLength === undefined ? '' : `if (length > ${maxLength}) context.addIssue({ code: 'too_big', maximum: ${maxLength}, type: 'string', inclusive: true, exact: false });`,
     ].join(' ');
 
     return `${parseString({ ...rest, type: 'string' })}.superRefine((value, context) => { const length = lengthOf(value); ${checks} })`;
@@ -653,6 +653,27 @@ function withoutDefaults(schema: any, isPropertyMap = false): any {
             .filter(([key]) => isPropertyMap || key !== 'default')
             .map(([key, value]) => [key, withoutDefaults(value, !isPropertyMap && key === 'properties')]),
     );
+}
+
+/** Far more than a valid call makes: a union makes an issue for each option it tries and discards. */
+const MAX_ISSUES = 50_000;
+
+/**
+ * Ends the check of a call past the limit. zod asks for the message of each issue as it finds it:
+ * this gives back the message zod chose, and counts. zod does not ask when the check brings its own
+ * message, so one that runs for each item must not.
+ */
+function limitIssues(): z.ZodErrorMap {
+    let issues = 0;
+
+    return (_issue, context) => {
+        issues++;
+        if (issues > MAX_ISSUES) {
+            throw new InvalidArgumentsError(`more than ${MAX_ISSUES} values are not what the tool takes`);
+        }
+
+        return { message: context.defaultError };
+    };
 }
 
 /**

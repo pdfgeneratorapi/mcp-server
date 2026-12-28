@@ -34,6 +34,19 @@ function run(tool: string, args: Record<string, unknown>) {
   return executeApiTool(tool, catalogue.get(tool)!, args, undefined);
 }
 
+const textOf = (result: { content: unknown[] }) => (result.content[0] as { text: string }).text;
+
+/** A tool whose one argument, code, has the schema given. */
+const toolWith = (code: Record<string, unknown>) => ({
+  name: 'testTool',
+  description: 'test',
+  inputSchema: { type: 'object', properties: { code } },
+  method: 'get',
+  pathTemplate: '/test',
+  executionParameters: [],
+  requestBodyContentType: undefined,
+});
+
 describe('tool argument schemas', () => {
   it.each([...catalogue.keys()])('builds the argument schema of %s', async (tool) => {
     await run(tool, {});
@@ -455,7 +468,6 @@ describe('tool argument schemas', () => {
 describe('string lengths', () => {
   /** One character, as the API counts it, and two UTF-16 code units. */
   const EMOJI = '\u{1F600}';
-  const textOf = (result: { content: unknown[] }) => (result.content[0] as { text: string }).text;
   const form = (fieldDefault: unknown) => ({
     requestBody: {
       name: 'Order',
@@ -524,17 +536,6 @@ describe('string lengths', () => {
     expect(mockAxios).not.toHaveBeenCalled();
   });
 
-  /** A tool whose one argument, code, has the schema given. */
-  const toolWith = (code: Record<string, unknown>) => ({
-    name: 'testTool',
-    description: 'test',
-    inputSchema: { type: 'object', properties: { code } },
-    method: 'get',
-    pathTemplate: '/test',
-    executionParameters: [],
-    requestBodyContentType: undefined,
-  });
-
   it.each([
     ['UBL', false],
     ['XYZ', true],
@@ -594,5 +595,53 @@ describe('string lengths', () => {
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('requestBody.name (invalid_type): Expected string, received number');
+  });
+});
+
+describe('the limit of wrong values in a call', () => {
+  const LIMIT = 50_000;
+
+  const check = (items: Record<string, unknown>, code: unknown[]) =>
+    executeApiTool('testTool', toolWith({ type: 'array', items }) as any, { code }, undefined);
+
+  it.each([
+    ['of another type', { type: 'string' }, 0],
+    ['outside an enum', { type: 'string', enum: ['a', 'b'] }, 'c'],
+    ['too long, which is counted in characters here', { type: 'string', maxLength: 2 }, 'abc'],
+    ['no option of a union takes', { anyOf: [{ type: 'string' }, { type: 'object' }] }, 0],
+  ])('stops checking a list of items %s', async (_case, items, wrong) => {
+    const result = await check(items, Array(LIMIT + 1).fill(wrong));
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe("Invalid arguments for tool 'testTool': more than 50000 values are not what the tool takes");
+    expect(mockAxios).not.toHaveBeenCalled();
+  });
+
+  it('names every wrong value up to the limit', async () => {
+    const result = await check({ type: 'string' }, Array(LIMIT).fill(0));
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('code.0 (invalid_type): Expected string, received number');
+    expect(textOf(result)).toContain(`code.${LIMIT - 1} (invalid_type): Expected string, received number`);
+  });
+
+  it('counts each call on its own', async () => {
+    const overHalf = Array(LIMIT / 2 + 1).fill(0);
+    await check({ type: 'string' }, overHalf);
+
+    expect(textOf(await check({ type: 'string' }, overHalf))).toContain('code.0 (invalid_type)');
+  });
+
+  it('takes a list of that many right values', async () => {
+    const result = await check({ type: 'string' }, Array(LIMIT * 2).fill('a'));
+
+    expect(result.isError).toBeFalsy();
+  });
+
+  it('takes a large valid batch, whose unions discard options', async () => {
+    const template = { id: 1, data: [{ a: 1 }] };
+    const result = await run('generate_document_batch', { requestBody: { template: Array(10_000).fill(template) } });
+
+    expect(result.isError).toBeFalsy();
   });
 });

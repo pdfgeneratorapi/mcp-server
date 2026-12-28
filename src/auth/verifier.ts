@@ -100,6 +100,7 @@ function isPositiveInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0;
 }
 
+/** The scopes a token grants: none when it does not list them. */
 function scopesOf(payload: JWTPayload): string[] {
   const scopes = payload.scopes;
 

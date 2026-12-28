@@ -252,4 +252,49 @@ describe('scope enforcement over HTTP', () => {
 
     expect(listedNames(body)).toEqual(['search_operations', 'describe_operation', 'read_operation', 'call_operation', 'update_operation', 'delete_operation']);
   });
+
+  /** A token whose scopes claim is empty was granted nothing, so a run needs the step-up. */
+  it('answers a run from a token that carries no scopes with the step-up challenge', async () => {
+    process.env.MCP_SCOPE_ENFORCEMENT = 'enforce';
+    mockAxios.mockResolvedValue({ status: 204, headers: {}, data: Buffer.from('') });
+    const token = 'user-a.client-1.';
+    const { url, sessionId } = await connect(token);
+
+    const deletion = await callTool(url, token, sessionId, 'delete_operation', { id: 'delete_template', arguments: { templateId: 7 } });
+    const read = await callTool(url, token, sessionId, 'read_operation', { id: 'get_templates' });
+    await Promise.all([deletion.text(), read.text()]);
+
+    expect([deletion.status, read.status]).toEqual([403, 403]);
+    expect(deletion.headers.get('www-authenticate')).toContain('error="insufficient_scope"');
+    expect(deletion.headers.get('www-authenticate')).toContain('scope="templates:delete"');
+    expect(read.headers.get('www-authenticate')).toContain('scope="templates:read"');
+    expect(mockAxios).not.toHaveBeenCalled();
+  });
+
+  it('searches nothing a token without scopes cannot run', async () => {
+    process.env.MCP_SCOPE_ENFORCEMENT = 'enforce';
+    const token = 'user-a.client-1.';
+    const { url, sessionId } = await connect(token);
+
+    const response = await callTool(url, token, sessionId, 'search_operations', { query: 'template' });
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(body).not.toContain('get_templates');
+    expect(body).not.toContain('delete_template');
+  });
+
+  /** Warn mode reports and runs, for a token without scopes as for any other. */
+  it('reports but runs a run from a token without scopes in warn mode', async () => {
+    process.env.MCP_SCOPE_ENFORCEMENT = 'warn';
+    mockAxios.mockResolvedValue({ status: 200, headers: { 'content-type': 'application/json' }, data: Buffer.from('{}') });
+    const token = 'user-a.client-1.';
+    const { url, sessionId } = await connect(token);
+
+    const response = await callTool(url, token, sessionId, 'delete_operation', { id: 'delete_template', arguments: { templateId: 7 } });
+    await response.text();
+
+    expect(response.status).toBe(200);
+    expect(mockAxios).toHaveBeenCalledWith(expect.objectContaining({ method: 'DELETE' }));
+  });
 });

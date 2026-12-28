@@ -83,6 +83,12 @@ describe('createTokenVerifier', () => {
     expect(authInfo.extra).toEqual({ sub: '4821', workspaceId: 4821, jti: 'token-id' });
   });
 
+  it('reads a token without a scopes claim as granting no scope', async () => {
+    const authInfo = await verifier().verify(await sign(withoutClaim('scopes')));
+
+    expect(authInfo.scopes).toEqual([]);
+  });
+
   it('reads the organization the grant was approved in', async () => {
     const authInfo = await verifier().verify(await sign(claims({ [ORGANIZATION_CLAIM]: 77 })));
 

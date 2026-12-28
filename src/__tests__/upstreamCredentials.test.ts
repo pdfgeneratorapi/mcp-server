@@ -1,7 +1,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import type { AuthInfo } from '@modelcontextprotocol/server';
 
-const { createMintedCredentials, createStaticCredentials, UpstreamCredentialError } = await import('../credentials/upstream.js');
+const { createMintedCredentials, createStaticCredentials, isEndedGrant, UpstreamCredentialError } = await import('../credentials/upstream.js');
 
 const CREDENTIALS_URL = 'http://pdf-api-main/internal/mcp/credentials';
 const ISSUER = 'https://auth.example.test';
@@ -65,18 +65,69 @@ describe('createMintedCredentials', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  /**
-   * A refreshed client token has a new jti but the same grant, so it must not cost a
-   * new credential.
-   */
-  it('shares one credential across client tokens of the same grant', async () => {
+  it('asks for a credential for each client token of the same grant', async () => {
     const fetch = jest.fn<Fetch>(async () => minted('upstream-token', NOW_SECONDS + 300));
     const credentials = provider(fetch);
 
     await credentials.get(authInfo({ jti: 'first' }));
     await credentials.get(authInfo({ jti: 'refreshed' }));
 
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).access_token_id)).toEqual(['first', 'refreshed']);
+  });
+
+  it('answers each client token with what the api says about that token', async () => {
+    const fetch = jest.fn<Fetch>(async (_url, init) => {
+      const { access_token_id: accessTokenId } = JSON.parse(String(init?.body)) as { access_token_id: string };
+
+      return accessTokenId === 'second'
+        ? new Response(JSON.stringify({ error: 'revoked_grant', error_description: 'The connection was revoked.' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        })
+        : minted('credential-for-first', NOW_SECONDS + 300);
+    });
+    const credentials = provider(fetch);
+
+    await expect(credentials.get(authInfo({ jti: 'first' }))).resolves.toBe('credential-for-first');
+    const error = await credentials.get(authInfo({ jti: 'second' })).catch((e: unknown) => e);
+
+    expect(isEndedGrant(error)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('forgets the oldest credential once it holds as many as it may', async () => {
+    const fetch = jest.fn<Fetch>(async () => minted('upstream-token', NOW_SECONDS + 300));
+    const credentials = provider(fetch);
+    const held = 10_000;
+
+    for (let token = 0; token <= held; token++) {
+      await credentials.get(authInfo({ jti: `token-${token}` }));
+    }
+    await credentials.get(authInfo({ jti: `token-${held}` }));
+    expect(fetch).toHaveBeenCalledTimes(held + 1);
+
+    await credentials.get(authInfo({ jti: 'token-0' }));
+    expect(fetch).toHaveBeenCalledTimes(held + 2);
+  });
+
+  it('answers concurrent calls of two client tokens separately', async () => {
+    const fetch = jest.fn<Fetch>(async (_url, init) => {
+      const { access_token_id: accessTokenId } = JSON.parse(String(init?.body)) as { access_token_id: string };
+
+      return accessTokenId === 'second'
+        ? new Response(JSON.stringify({ error: 'revoked_grant' }), { status: 403, headers: { 'Content-Type': 'application/json' } })
+        : minted('credential-for-first', NOW_SECONDS + 300);
+    });
+    const credentials = provider(fetch);
+
+    const [second, first] = await Promise.allSettled([
+      credentials.get(authInfo({ jti: 'second' })),
+      credentials.get(authInfo({ jti: 'first' })),
+    ]);
+
+    expect(second.status).toBe('rejected');
+    expect(first).toEqual({ status: 'fulfilled', value: 'credential-for-first' });
   });
 
   it.each([
@@ -106,7 +157,7 @@ describe('createMintedCredentials', () => {
 
     expect(await credentials.get(authInfo({ organizationId: 10 }))).toBe('credential-for-10');
     expect(await credentials.get(authInfo({ organizationId: 20, jti: 'other-grant' }))).toBe('credential-for-20');
-    expect(await credentials.get(authInfo({ organizationId: 10, jti: 'refreshed' }))).toBe('credential-for-10');
+    expect(await credentials.get(authInfo({ organizationId: 10 }))).toBe('credential-for-10');
   });
 
   it('keys the scopes regardless of their order', async () => {

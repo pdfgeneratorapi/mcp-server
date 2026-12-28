@@ -19,7 +19,10 @@ export interface Session {
   transport: WebStandardStreamableHTTPServerTransport;
   server: Server;
   owner: SessionOwner;
+  /** When a request of it last started or finished. */
   lastActivity: number;
+  /** Requests of it whose answer the client has not read to the end yet. */
+  inFlight: number;
   /** What the client said about itself on initialize. */
   client?: ClientInfo;
 }
@@ -27,10 +30,15 @@ export interface Session {
 export interface SessionStore {
   get(sessionId: string): Session | undefined;
   add(sessionId: string, session: Session): void;
-  touch(sessionId: string): void;
+  /** A request of the session started: it is busy until as many end() calls follow. */
+  begin(sessionId: string): void;
+  /** A request of the session has been answered, or its client has gone. */
+  end(sessionId: string): void;
   delete(sessionId: string): void;
   size(): number;
   expired(idleMs: number, now: number): string[];
+  /** The sessions of one workspace, the token's subject, through any client, least recently active first. */
+  ofSubject(issuer: string, subject: string): string[];
 }
 
 export function ownerOf(issuer: string, authInfo: AuthInfo | undefined): SessionOwner | undefined {
@@ -67,10 +75,19 @@ export function createInMemorySessionStore(): SessionStore {
   return {
     get: (sessionId) => sessions.get(sessionId),
     add: (sessionId, session) => { sessions.set(sessionId, session); },
-    touch: (sessionId) => {
+    begin: (sessionId) => {
       const session = sessions.get(sessionId);
 
       if (session) {
+        session.inFlight += 1;
+        session.lastActivity = Date.now();
+      }
+    },
+    end: (sessionId) => {
+      const session = sessions.get(sessionId);
+
+      if (session) {
+        session.inFlight = Math.max(0, session.inFlight - 1);
         session.lastActivity = Date.now();
       }
     },
@@ -78,6 +95,10 @@ export function createInMemorySessionStore(): SessionStore {
     size: () => sessions.size,
     expired: (idleMs, now) => [...sessions.entries()]
       .filter(([, session]) => now - session.lastActivity > idleMs)
+      .map(([sessionId]) => sessionId),
+    ofSubject: (issuer, subject) => [...sessions.entries()]
+      .filter(([, session]) => session.owner.issuer === issuer && session.owner.subject === subject)
+      .sort(([, a], [, b]) => a.lastActivity - b.lastActivity)
       .map(([sessionId]) => sessionId),
   };
 }

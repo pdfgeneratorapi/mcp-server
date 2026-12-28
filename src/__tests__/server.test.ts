@@ -140,6 +140,39 @@ describe('createMcpServer', () => {
       await client.close();
       await server.close();
     });
+
+    /** stdio has no OAuth grant: it runs with the configured API key, as it always has. */
+    it('runs any operation without an OAuth grant, as over stdio, when scopes are enforced', async () => {
+      const previousMode = process.env.MCP_SCOPE_ENFORCEMENT;
+      process.env.MCP_SCOPE_ENFORCEMENT = 'enforce';
+      mockAxios.mockReset();
+      mockAxios.mockResolvedValue({ status: 200, headers: { 'content-type': 'application/json' }, data: { success: true } });
+
+      const server = createMcpServer(createStaticCredentials('test-token'));
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      const client = new Client({ name: 'test-client', version: '1.0.0' });
+      await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
+
+      try {
+        const search = await client.callTool({ name: 'search_operations', arguments: { query: 'delete template' } }) as any;
+        const result = await client.callTool({
+          name: 'delete_operation',
+          arguments: { id: 'delete_template', arguments: { templateId: 7 } },
+        }) as any;
+
+        expect(search.content[0].text).toContain('delete_template');
+        expect(result.isError).not.toBe(true);
+        expect(mockAxios).toHaveBeenCalledWith(expect.objectContaining({ method: 'DELETE' }));
+      } finally {
+        await client.close();
+        await server.close();
+        if (previousMode === undefined) {
+          delete process.env.MCP_SCOPE_ENFORCEMENT;
+        } else {
+          process.env.MCP_SCOPE_ENFORCEMENT = previousMode;
+        }
+      }
+    });
   });
 
   describe('server creation', () => {
