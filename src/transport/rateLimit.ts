@@ -148,15 +148,16 @@ export function limitRequests(limiter: RateLimiter, issuer: string): MiddlewareH
   };
 }
 
-function wholeNumber(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+/** A setting that counts something. A value that is no whole number, such as "1MB", stops the start. */
+export function wholeNumber(env: NodeJS.ProcessEnv, name: string, fallback: number, minimum = 0): number {
   const raw = env[name]?.trim();
 
   if (raw === undefined || raw === '') {
     return fallback;
   }
 
-  if (!/^\d+$/.test(raw)) {
-    throw new Error(`${name} must be a whole number of 0 or more (0 turns the limit off), got "${raw}"`);
+  if (!/^\d+$/.test(raw) || Number(raw) < minimum) {
+    throw new Error(`${name} must be a whole number of ${minimum} or more, got "${raw}"`);
   }
 
   return Number(raw);

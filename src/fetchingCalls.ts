@@ -38,12 +38,12 @@ export function isNoData(value: unknown): boolean {
 }
 
 /**
- * Whether every text in a value, its field names included, is plain: no <, which opens a tag, and
- * no &, which opens an entity that can decode to one.
+ * Whether every text in a value, its field names included, is plain: no <, which opens a tag, no
+ * &, which opens an entity, and no {%, which opens a template expression.
  */
 export function isPlainText(value: unknown): boolean {
   if (typeof value === 'string') {
-    return !/[<&]/.test(value);
+    return !/[<&]|\{%/.test(value);
   }
 
   if (Array.isArray(value)) {
@@ -63,8 +63,10 @@ function isPrimitive(value: unknown): boolean {
 
 /**
  * A preview reads when it shows a saved template, or one of its versions, as it is stored: by its
- * id alone, with no definition and no data. A definition or data is laid out, and the addresses
- * in it fetched.
+ * id, with no definition and no data. A definition or data is laid out, and the addresses in it
+ * fetched. An id of the wrong type, such as "42", names a stored template all the same: it stays
+ * a read, and validation answers it on the tool it was sent to, rather than sending it to
+ * call_operation only to be refused there.
  */
 export function previewCallLevel(args: JsonObject): OperationLevel {
   const body = args.requestBody;
@@ -78,8 +80,9 @@ export function previewCallLevel(args: JsonObject): OperationLevel {
     && isPrimitive(body.resolution)
     && isObject(template)
     && onlyFields(template, ['id', 'version_id', 'data'])
-    && Number.isInteger(template.id)
-    && (template.version_id == null || Number.isInteger(template.version_id))
+    && template.id != null
+    && isPrimitive(template.id)
+    && isPrimitive(template.version_id)
     && isNoData(template.data);
 
   return onlyReads ? 'read' : 'create';
@@ -90,7 +93,8 @@ const TEXT_FIELDS = ['text', 'width', 'fontSize', 'fontFamily', 'fontType', 'lin
 
 /**
  * A measure reads when its texts are plain. A text with markup is laid out as HTML, which fetches
- * the images and the stylesheets it names.
+ * the images and the stylesheets it names. What an expression results in is not known here, so a
+ * text with one is not plain either.
  */
 export function measureCallLevel(args: JsonObject): OperationLevel {
   const body = args.requestBody;
@@ -114,18 +118,18 @@ const FETCHING_CALLS: Record<string, { perCall: PerCallLevel; runsWith: string }
         create: 'of a template not saved, with data, or with a field it does not take, can make the server fetch an address',
       },
     },
-    runsWith: 'A preview of a saved template as it is stored, by its `id` and `version_id` alone, only reads, and runs with read_operation. A `definition` or `data` can make the server fetch the addresses in them, so a preview with either runs with call_operation.',
+    runsWith: 'A preview of a saved template as it is stored, by its `id` with no `definition` and no `data` (a `version_id`, `pages` and `resolution` are taken too), only reads, and runs with read_operation. A `definition` or `data` can make the server fetch the addresses in them, so a preview with either runs with call_operation.',
   },
   [MEASURE_TEXT]: {
     perCall: {
       level: measureCallLevel,
-      runWith: 'call_operation, or read_operation for texts with no < and no &',
+      runWith: 'call_operation, or read_operation for texts with no <, & or {%',
       does: {
-        read: 'of texts with no < and no & only reads',
-        create: 'of a text with < or &, or with a field it does not take, can make the server fetch an address',
+        read: 'of texts with no <, & or {% only reads',
+        create: 'of a text with <, & or {%, or with a field it does not take, can make the server fetch an address',
       },
     },
-    runsWith: 'Texts with no < and no & are only read, and run with read_operation. A < or an & can start markup that makes the server fetch an address, so texts with either run with call_operation.',
+    runsWith: 'Texts with no <, & or {% are only read, and run with read_operation. Texts with any of them can make the server fetch an address, and run with call_operation.',
   },
 };
 

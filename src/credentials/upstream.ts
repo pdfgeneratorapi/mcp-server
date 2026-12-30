@@ -7,9 +7,9 @@ import type { AuthInfo } from '@modelcontextprotocol/server';
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export interface UpstreamCredentials {
-  /** A credential for the API, for the grant behind the verified client token. */
+  /** A credential for the API, for the verified client token and the grant behind it. */
   get(authInfo: AuthInfo | undefined): Promise<string>;
-  /** Forgets the credential for this grant, after the API rejected it. */
+  /** Forgets the credential for this client token, after the API rejected it. */
   invalidate(authInfo: AuthInfo | undefined): void;
 }
 
@@ -48,9 +48,8 @@ const EXPIRY_MARGIN_SECONDS = 30;
 const MAX_CACHED_CREDENTIALS = 10_000;
 
 /**
- * Credentials minted by the api for each grant. They are cached per grant, not per
- * client token, so a refreshed token reuses the credential, and concurrent calls for
- * one grant share a single request.
+ * Credentials minted by the api for each client token. They are cached per token, and
+ * concurrent calls for one token share a single request.
  */
 export function createMintedCredentials(options: MintedCredentialsOptions): UpstreamCredentials {
   const fetchImpl = options.fetch ?? fetch;
@@ -63,6 +62,7 @@ export function createMintedCredentials(options: MintedCredentialsOptions): Upst
   function keyOf(authInfo: AuthInfo): string {
     return JSON.stringify([
       options.issuer,
+      authInfo.extra?.jti,
       authInfo.extra?.sub,
       authInfo.clientId,
       authInfo.extra?.organizationId ?? null,
@@ -71,6 +71,7 @@ export function createMintedCredentials(options: MintedCredentialsOptions): Upst
     ]);
   }
 
+  /** Makes room for one more: forgets the expired credentials, then the oldest. */
   function prune(): void {
     if (cache.size < MAX_CACHED_CREDENTIALS) {
       return;
@@ -81,6 +82,13 @@ export function createMintedCredentials(options: MintedCredentialsOptions): Upst
       if (credential.expiresAt - EXPIRY_MARGIN_SECONDS <= current) {
         cache.delete(key);
       }
+    }
+
+    for (const key of cache.keys()) {
+      if (cache.size < MAX_CACHED_CREDENTIALS) {
+        break;
+      }
+      cache.delete(key);
     }
   }
 

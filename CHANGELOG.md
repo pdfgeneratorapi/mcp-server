@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- The runtime packages are updated: `axios` to 1.22.0, `hono` to 4.13.26, `@hono/node-server` to 1.19.18, `follow-redirects` to 1.16.2, `form-data` to 4.0.6 and `uuid` to 11.1.1.
+- A call with more than 50,000 wrong values is refused with one line that says so.
+- API credentials are cached for each client access token, and at most 10,000 are kept.
+- `MCP_MAX_BODY_BYTES` applies to every request body, chunked ones included.
+- One workspace may hold `MCP_MAX_SESSIONS_PER_SUBJECT` 2025-era sessions (default 50, `0` turns the limit off) through all its people and clients. At the limit its least recently active session that has been idle for `MCP_SESSION_MIN_IDLE_SECONDS` (default 120) is closed to make room, and that client opens a new one. When none is idle, the new session is refused with 429 and `Retry-After`. A session with a call running is never closed to make room.
+- With scopes enforced, an access token without scopes runs only the operations that need none. Nothing changes over stdio.
+
+### Changed
+
+- `MCP_MAX_SESSIONS` and `MCP_MAX_BODY_BYTES` take whole numbers of 1 or more. The server does not start with any other value, such as `1MB`.
+
+### Fixed
+
+- `measure_text` with a template expression (`{%`) in a text, a font or another field runs on `call_operation`.
+- `preview_template` of a saved template sent to `read_operation` with an `id` or `version_id` of the wrong type, such as `"42"`, is answered with the validation error there, instead of being sent to `call_operation` first.
+- The server instructions say that a preview of a saved template runs on `read_operation` with no `definition` and no `data`, and that a `version_id`, `pages` and `resolution` are taken too.
+- The answer to a cancelled call ends when the call is cancelled.
+
 ## 7.2.0 — 2026-12-21
 
 ### Fixed

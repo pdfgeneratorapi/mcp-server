@@ -163,17 +163,18 @@ export function grantedScopes(scopes: string[]): Set<string> {
 }
 
 /**
- * A token with no scope claim keeps full privilege: tokens issued before scopes existed,
- * and stdio, must not lose access.
+ * Whether a grant covers a tool. scopes is null without an OAuth grant (stdio, which runs with
+ * the configured API key) and keeps full privilege. A grant names what it allows, every scope
+ * for a full consent, so an empty list grants only the tools that need no scope.
  */
 export function mayCallTool(
   toolName: string,
-  scopes: string[],
+  scopes: string[] | null,
   args?: Record<string, unknown>,
 ): { allowed: boolean; required: string | null } {
   const required = args === undefined ? requiredScope(toolName) : requiredScopeForCall(toolName, args);
 
-  if (required === null || scopes.length === 0) {
+  if (required === null || scopes === null) {
     return { allowed: true, required };
   }
 
@@ -181,8 +182,9 @@ export function mayCallTool(
 }
 
 /**
- * The operations a grant may run, so a search never offers one it cannot use.
+ * The operations a grant may run, so a search never offers one it cannot use. null is no
+ * OAuth grant, as in mayCallTool.
  */
-export function visibleTools(scopes: string[]): string[] {
+export function visibleTools(scopes: string[] | null): string[] {
   return [...catalogue.keys()].filter(toolName => mayCallTool(toolName, scopes).allowed);
 }

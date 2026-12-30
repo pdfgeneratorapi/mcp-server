@@ -102,7 +102,7 @@ The server lists six tools and reaches every operation through them, so a client
 - `search_operations` finds the operations for a task, and shows each one's ID, the tool that runs it and how many tokens describing it costs.
 - `describe_operation` returns what the operations a client is about to run take, with example arguments.
 - `read_operation` runs an operation that only reads, `call_operation` one that creates or generates something, `update_operation` one that changes or replaces something stored, and `delete_operation` one that deletes something. Each runs that kind of operation and no other, and is hinted so: `read_operation` read-only, `update_operation` and `delete_operation` destructive. A client can then run reads without asking, and ask before anything stored is changed or deleted.
-- A call that can make the server fetch an address it gives is not a read. `preview_template`, `measure_text` and `run_builder_tool` lay out what they are given, and the renderer loads the images and stylesheets in it, so their arguments decide the tool: a preview of a saved template as it is stored, a measure of texts with no `<` and no `&`, and a builder tool that only reads, sent with no data, run with `read_operation`; anything more runs with `call_operation`.
+- A call that can make the server fetch an address it gives is not a read. `preview_template`, `measure_text` and `run_builder_tool` lay out what they are given, and the renderer loads the images and stylesheets in it, so their arguments decide the tool: a preview of a saved template as it is stored, a measure of texts with no `<`, `&` or `{%`, and a builder tool that only reads, sent with no data, run with `read_operation`; anything more runs with `call_operation`.
 
 The operations:
 
@@ -188,8 +188,10 @@ HTTP mode accepts only access tokens issued by the authorization server in `OAUT
 | `MCP_REQUESTS_PER_MINUTE` | HTTP | `600` | Requests one user's client may make per minute, per process; `0` turns it off |
 | `MCP_INITIALIZE_PER_MINUTE` | HTTP | `30` | 2025-era sessions one user's client may open per minute, per process; `0` turns it off |
 | `SESSION_TTL_MINUTES` | HTTP | `30` | Idle timeout of a 2025-era session |
-| `MCP_MAX_SESSIONS` | HTTP | `1000` | Open 2025-era sessions per process |
-| `MCP_MAX_BODY_BYTES` | HTTP | `1048576` | Largest request body |
+| `MCP_MAX_SESSIONS` | HTTP | `1000` | Open 2025-era sessions per process, 1 or more |
+| `MCP_MAX_SESSIONS_PER_SUBJECT` | HTTP | `50` | Open 2025-era sessions one workspace may hold through all its clients, per process. The access token names the workspace, not the person who connected it, so every person and client of a team workspace shares this limit. At the limit the least recently active session idle for `MCP_SESSION_MIN_IDLE_SECONDS` is closed; when none is, the new session is refused with 429 and `Retry-After`. `0` turns it off |
+| `MCP_SESSION_MIN_IDLE_SECONDS` | HTTP | `120` | How long a session must have been idle, with no request in flight, before it may be closed to make room for another session of its workspace |
+| `MCP_MAX_BODY_BYTES` | HTTP | `1048576` | Largest request body in bytes, 1 or more |
 | `MCP_ALLOWED_HOSTS` | HTTP | — | Extra hosts this server answers for, besides the one in `MCP_RESOURCE_URL` |
 | `CORS_ORIGIN` | HTTP | `*` | Comma-separated allowed origins |
 

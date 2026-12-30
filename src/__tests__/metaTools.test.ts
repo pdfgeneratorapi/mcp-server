@@ -128,7 +128,7 @@ describe('the meta-tools', () => {
   it('name the tool that runs each operation', () => {
     expect(runToolOf(operation('get_templates'))).toBe('read_operation');
     expect(runToolOf(operation('preview_template'))).toBe('call_operation, or read_operation for a saved template with no definition and no data');
-    expect(runToolOf(operation('measure_text'))).toBe('call_operation, or read_operation for texts with no < and no &');
+    expect(runToolOf(operation('measure_text'))).toBe('call_operation, or read_operation for texts with no <, & or {%');
     expect(runToolOf(operation('delete_template'))).toBe('delete_operation');
     expect(runToolOf(operation('convert_html_to_pdf'))).toBe('call_operation');
     expect(runToolOf(operation('update_template'))).toBe('update_operation');
@@ -138,9 +138,22 @@ describe('the meta-tools', () => {
 });
 
 describe('grantedOperations', () => {
-  it('grants every operation when scopes are not enforced, or the token carries none', () => {
+  it('grants every operation when scopes are not enforced', () => {
     expect(grantedOperations(['templates:read'], 'off')).toHaveLength(all.length);
-    expect(grantedOperations([], 'enforce')).toHaveLength(all.length);
+    expect(grantedOperations([], 'off')).toHaveLength(all.length);
+  });
+
+  it('grants every operation without an OAuth grant, as over stdio', () => {
+    expect(grantedOperations(null, 'enforce')).toHaveLength(all.length);
+  });
+
+  it('grants a token that carries no scopes only the operations that need none', () => {
+    const ids = grantedOperations([], 'enforce').map(item => item.id);
+
+    expect(ids).toContain('get_status');
+    expect(ids).not.toContain('get_templates');
+    expect(ids).not.toContain('delete_template');
+    expect(ids.length).toBeLessThan(all.length);
   });
 
   it('grants what the scopes allow, with the operations that need no scope', () => {
@@ -153,6 +166,11 @@ describe('grantedOperations', () => {
 
   it('hides what a grant cannot run in warn mode too, as tools/list does', () => {
     expect(grantedOperations(['templates:read'], 'warn').map(item => item.id)).not.toContain('delete_template');
+  });
+
+  it('hides nothing from a grant with no scopes in warn mode, as it can run everything there', () => {
+    expect(grantedOperations([], 'warn')).toEqual(grantedOperations([], 'off'));
+    expect(grantedOperations([], 'enforce').map(item => item.id)).not.toContain('get_templates');
   });
 
   it('counts the narrower scopes a broader one implies', () => {

@@ -2,7 +2,7 @@
 /**
  * StreamableHTTP server setup for HTTP-based MCP communication using Hono
  */
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
 import { serve } from '@hono/node-server';
 import { v4 as uuid } from 'uuid';
@@ -25,8 +25,9 @@ import { requireBearerToken } from './auth/middleware.js';
 import { createRemoteKeySetProvider } from './auth/asMetadata.js';
 import { createTokenVerifier, type TokenVerifier } from './auth/verifier.js';
 import { createMintedCredentials, isEndedGrant, type UpstreamCredentials } from './credentials/upstream.js';
-import { createInMemorySessionStore, ownedBy, ownerOf, type SessionStore } from './sessions/store.js';
-import { guardRequests, loadTransportLimits } from './transport/guards.js';
+import { createInMemorySessionStore, ownedBy, ownerOf, type Session, type SessionOwner, type SessionStore } from './sessions/store.js';
+import { endCancelledAnswers } from './transport/cancelledAnswers.js';
+import { guardRequests, limitChunkedBody, loadTransportLimits } from './transport/guards.js';
 import { identityKey, limitRequests, loadRateLimits, RateLimiter, tooManyRequests } from './transport/rateLimit.js';
 import type { AuthInfo } from '@modelcontextprotocol/server';
 import { loadScopeEnforcement, mayCallTool, SUPPORTED_SCOPES } from './auth/scopes.js';
@@ -51,6 +52,8 @@ class MCPStreamableHttpServer {
   private readonly modern: McpHttpHandler;
   /** The telemetry of each 2026-07-28 request, for the tool handler of the server built for it. */
   private readonly modernFacts = new WeakMap<Request, RequestFacts>();
+  /** The owners of the sessions being opened: each holds its place until the store has the session. */
+  private readonly opening = new Set<SessionOwner>();
 
   constructor(
     private readonly credentials: UpstreamCredentials,
@@ -59,6 +62,8 @@ class MCPStreamableHttpServer {
     private readonly maxSessions: number,
     private readonly sessions: SessionStore = createInMemorySessionStore(),
     private readonly initializeLimiter: RateLimiter = new RateLimiter(0),
+    private readonly maxSessionsPerSubject = 0,
+    private readonly sessionMinIdleMs = 0,
   ) {
     this.cleanupTimer = setInterval(() => this.cleanupStaleSessions(), SESSION_CLEANUP_INTERVAL_MS);
     this.cleanupTimer.unref();
@@ -88,6 +93,104 @@ class MCPStreamableHttpServer {
       log.debug(`Session expired (idle > ${SESSION_TTL_MS / 60000}m): ${sessionId}`);
       this.destroySession(sessionId);
     }
+  }
+
+  /**
+   * Makes room for one more session of this workspace at its share. The share is per workspace, the
+   * access token's subject: the token does not name the person who connected it. Only a session with
+   * no request in flight that has been idle for the minimum time is closed, least recently active
+   * first, and its client opens a new one.
+   *
+   * @returns null once there is room, or the seconds until a session may make room
+   */
+  private makeRoomFor(owner: SessionOwner): number | null {
+    if (this.maxSessionsPerSubject === 0) {
+      return null;
+    }
+
+    const own = this.sessions.ofSubject(owner.issuer, owner.subject);
+    const opening = [...this.opening].filter(({ issuer, subject }) => issuer === owner.issuer && subject === owner.subject);
+    let excess = own.length + opening.length - this.maxSessionsPerSubject + 1;
+    let soonestMs = Infinity;
+    const now = Date.now();
+
+    for (const sessionId of own) {
+      const session = this.sessions.get(sessionId);
+
+      if (excess <= 0 || !session) {
+        break;
+      }
+
+      const idleMs = now - session.lastActivity;
+
+      if (session.inFlight === 0 && idleMs >= this.sessionMinIdleMs) {
+        log.warn(`Closed the least recently active idle session of a workspace at its share (${this.maxSessionsPerSubject})`, { subject: owner.subject });
+        this.destroySession(sessionId);
+        excess -= 1;
+        continue;
+      }
+
+      // A busy session can make room no sooner than the minimum idle time after it answers
+      soonestMs = Math.min(soonestMs, session.inFlight > 0 ? this.sessionMinIdleMs : this.sessionMinIdleMs - idleMs);
+    }
+
+    if (excess <= 0) {
+      return null;
+    }
+
+    return Math.max(1, Math.ceil((Number.isFinite(soonestMs) ? soonestMs : this.sessionMinIdleMs) / 1000));
+  }
+
+  /**
+   * The response of a request of this session, which keeps the session busy until the client has
+   * read the answer to the end or gone: a streamed answer outlives handleRequest. That a client
+   * has gone is told by the request's signal.
+   */
+  private busyUntilAnswered(sessionId: string, response: Response, signal: AbortSignal): Response {
+    let ended = false;
+    const end = () => {
+      if (!ended) {
+        ended = true;
+        this.sessions.end(sessionId);
+      }
+    };
+
+    if (!response.body) {
+      end();
+      return response;
+    }
+
+    if (signal.aborted) {
+      end();
+    } else {
+      signal.addEventListener('abort', end, { once: true });
+    }
+
+    const reader = response.body.getReader();
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        try {
+          const { done, value } = await reader.read();
+
+          if (done) {
+            end();
+            controller.close();
+            return;
+          }
+
+          controller.enqueue(value);
+        } catch (error) {
+          end();
+          controller.error(error);
+        }
+      },
+      cancel(reason) {
+        end();
+        return reader.cancel(reason);
+      },
+    });
+
+    return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
   }
 
   /**
@@ -156,10 +259,39 @@ class MCPStreamableHttpServer {
   }
   
   /**
+   * Keeps the caller's own session a POST names busy until it is answered. Runs before anything
+   * reads the body: that and getting the credential take time too, and the session must not make
+   * room for another one meanwhile.
+   */
+  keepSessionBusy(): MiddlewareHandler {
+    return async (c, next) => {
+      const sessionId = c.req.method === 'POST' ? c.req.header(SESSION_ID_HEADER_NAME) : undefined;
+      const session = sessionId ? this.ownSession(c, sessionId) : null;
+
+      if (!sessionId || !session) {
+        return next();
+      }
+
+      c.set('session', session);
+      this.sessions.begin(sessionId);
+
+      try {
+        await next();
+        c.res = this.busyUntilAnswered(sessionId, c.res, c.req.raw.signal);
+      } catch (error) {
+        this.sessions.end(sessionId);
+        throw error;
+      }
+    };
+  }
+
+  /**
    * Handle POST requests (all MCP communication)
    */
-  async handlePostRequest(c: any) {
+  async handlePostRequest(c: any): Promise<Response> {
     const sessionId = c.req.header(SESSION_ID_HEADER_NAME);
+    // The caller's own session, or undefined when the request names none or one the caller may not use
+    const session: Session | undefined = c.get('session');
     const authInfo = c.get('authInfo');
     const facts: RequestFacts = c.get('telemetry') ?? {};
 
@@ -195,13 +327,10 @@ class MCPStreamableHttpServer {
 
       // Reuse the session only for the identity that opened it
       if (sessionId) {
-        const session = this.ownSession(c, sessionId);
-
         if (!session) {
           return c.json(this.createErrorResponse('Not Found: unknown session.'), 404);
         }
 
-        this.sessions.touch(sessionId);
         facts.client = session.client;
         facts.deferred = facts.method === 'tools/call';
 
@@ -234,7 +363,15 @@ class MCPStreamableHttpServer {
           return tooManyRequests(c, opened.retryAfterSeconds, 'session limit reached');
         }
 
-        if (this.sessions.size() >= this.maxSessions) {
+        const retryAfter = this.makeRoomFor(owner);
+
+        if (retryAfter !== null) {
+          log.warn(`Refused a new session: the workspace holds its share (${this.maxSessionsPerSubject}), none idle`, { subject: owner.subject, client: owner.clientId });
+          facts.refusal = 'session_share';
+          return tooManyRequests(c, retryAfter, 'session limit of the workspace reached');
+        }
+
+        if (this.sessions.size() + this.opening.size >= this.maxSessions) {
           log.warn(`Refused a new session: at capacity (${this.maxSessions})`);
           facts.refusal = 'session_capacity';
           return c.json(
@@ -244,36 +381,15 @@ class MCPStreamableHttpServer {
           );
         }
 
-        log.debug("Creating new StreamableHTTP transport for initialize request");
+        // Nothing is awaited between the checks above and this, so requests that arrive together
+        // cannot all pass them
+        this.opening.add(owner);
 
-        const transport = new WebStandardStreamableHTTPServerTransport({
-          sessionIdGenerator: () => uuid(),
-          onsessionclosed: (closedSessionId: string) => {
-            log.debug(`Session closed: ${closedSessionId}`);
-            this.destroySession(closedSessionId);
-          },
-        });
-
-        transport.onerror = (err) => {
-          log.error('StreamableHTTP transport error:', err);
-        };
-
-        // Each tool call resolves its API credential from the verified token of that
-        // request, never from the header
-        const newServer = createMcpServer(this.credentials, (record, extra) => {
-          logToolCall(record, extra.authInfo, this.sessions.get(extra.sessionId ?? '')?.client);
-        });
-        await newServer.connect(transport);
-
-        const response = await transport.handleRequest(c.req.raw, { authInfo });
-        const newSessionId = transport.sessionId;
-
-        if (newSessionId) {
-          log.debug(`New session established: ${newSessionId}`);
-          this.sessions.add(newSessionId, { transport, server: newServer, owner, lastActivity: Date.now(), client: facts.client });
+        try {
+          return await this.openSession(c, authInfo, owner, facts);
+        } finally {
+          this.opening.delete(owner);
         }
-
-        return response;
       }
 
       // Invalid request (no session ID and not initialize)
@@ -289,7 +405,44 @@ class MCPStreamableHttpServer {
       );
     }
   }
-  
+
+  /**
+   * Opens a session for an initialize request that passed every limit
+   */
+  private async openSession(c: any, authInfo: AuthInfo | undefined, owner: SessionOwner, facts: RequestFacts): Promise<Response> {
+    log.debug("Creating new StreamableHTTP transport for initialize request");
+
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: () => uuid(),
+      onsessionclosed: (closedSessionId: string) => {
+        log.debug(`Session closed: ${closedSessionId}`);
+        this.destroySession(closedSessionId);
+      },
+    });
+
+    transport.onerror = (err) => {
+      log.error('StreamableHTTP transport error:', err);
+    };
+
+    // Each tool call resolves its API credential from the verified token of that
+    // request, never from the header
+    const newServer = createMcpServer(this.credentials, (record, extra) => {
+      logToolCall(record, extra.authInfo, this.sessions.get(extra.sessionId ?? '')?.client);
+    });
+    await newServer.connect(transport);
+    endCancelledAnswers(transport);
+
+    const response = await transport.handleRequest(c.req.raw, { authInfo });
+    const newSessionId = transport.sessionId;
+
+    if (newSessionId) {
+      log.debug(`New session established: ${newSessionId}`);
+      this.sessions.add(newSessionId, { transport, server: newServer, owner, lastActivity: Date.now(), inFlight: 0, client: facts.client });
+    }
+
+    return response;
+  }
+
   /**
    * The step-up challenge for a single tools/call the grant does not cover, or whose operation it
    * does not cover.
@@ -311,7 +464,7 @@ class MCPStreamableHttpServer {
       return null;
     }
 
-    const decision = mayCallTool(call.name, authInfo?.scopes ?? [], call.args);
+    const decision = mayCallTool(call.name, authInfo ? authInfo.scopes : null, call.args);
 
     if (decision.allowed || decision.required === null) {
       return null;
@@ -326,8 +479,8 @@ class MCPStreamableHttpServer {
   /**
    * The sign-in challenge for a single tools/call whose connection has ended (revoked, expired or
    * unknown to the authorization server), which a tool error would only report. The credential is
-   * cached per grant, so the tool call that follows reuses it; a credential cached before the end
-   * passes here, and only the call after the API refused it is challenged.
+   * cached per client token, so the tool call that follows reuses it; a credential cached before the
+   * end passes here, and only the call after the API refused it is challenged.
    */
   private async endedGrant(body: unknown, authInfo: AuthInfo | undefined) {
     if (Array.isArray(body) || (body as { method?: string } | null)?.method !== 'tools/call') {
@@ -405,6 +558,8 @@ export function createHttpApp(
     limits.maxSessions,
     createInMemorySessionStore(),
     new RateLimiter(rateLimits.initializePerMinute),
+    limits.maxSessionsPerSubject,
+    limits.sessionMinIdleSeconds * 1000,
   );
   
   // Add a simple health check endpoint
@@ -425,6 +580,8 @@ export function createHttpApp(
   app.use('/mcp', guardRequests(limits));
   app.use('/mcp', requireBearerToken(authConfig, verifier));
   app.use('/mcp', limitRequests(new RateLimiter(rateLimits.requestsPerMinute), authConfig.issuer));
+  app.use('/mcp', mcpHandler.keepSessionBusy());
+  app.use('/mcp', limitChunkedBody(limits.maxBodyBytes));
   app.get("/mcp", (c) => mcpHandler.handleGetRequest(c));
   app.post("/mcp", (c) => mcpHandler.handlePostRequest(c));
   app.delete("/mcp", (c) => mcpHandler.handleDeleteRequest(c));
